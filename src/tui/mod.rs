@@ -1105,6 +1105,7 @@ fn refresh_attrs(siv: &mut Cursive, snap: &ModelSnapshot) {
 
 fn refresh_refs(siv: &mut Cursive, snap: &ModelSnapshot) {
     siv.call_on_name(ID_REFS, |v: &mut SelectView<NodeId>| {
+        let cursor = v.selected_id();
         v.clear();
         if snap.refs_loading {
             v.add_item("(loading…)", NodeId::null());
@@ -1115,6 +1116,11 @@ fn refresh_refs(siv: &mut Cursive, snap: &ModelSnapshot) {
         }
         if snap.refs_rows.is_empty() {
             v.add_item("(no references)", NodeId::null());
+        }
+        if let Some(idx) = cursor
+            && idx < v.len()
+        {
+            v.set_selection(idx);
         }
     });
 }
@@ -1143,8 +1149,11 @@ fn refresh_subs(siv: &mut Cursive, snap: &ModelSnapshot) {
 
 fn refresh_log(siv: &mut Cursive, snap: &ModelSnapshot) {
     siv.call_on_name(ID_LOG, |v: &mut ScrollView<TextView>| {
+        let follow = v.is_at_bottom();
         v.get_inner_mut().set_content(snap.log_text.clone());
-        v.scroll_to_bottom();
+        if follow {
+            v.scroll_to_bottom();
+        }
     });
 }
 

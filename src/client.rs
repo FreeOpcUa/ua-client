@@ -262,7 +262,7 @@ impl UaClient {
         let session = self.session().await?;
         let root = NodeId::new(0, opcua::types::ObjectId::RootFolder as u32);
 
-        let mut segments: Vec<&str> = text.split('/').filter(|s| !s.is_empty()).collect();
+        let mut segments = split_path_segments(text);
         if segments
             .first()
             .is_some_and(|s| s.eq_ignore_ascii_case("Root"))
@@ -1589,15 +1589,74 @@ async fn find_child_by_browse_name(
 /// Parse one path segment as a QualifiedName.
 ///
 /// Accepted forms: `Name` (namespace 0), `N:Name` (namespace N — what
-/// `browse_path` emits), `ns=N:Name` (explicit prefix).
+/// `browse_path` emits), `ns=N:Name` (explicit prefix). Reserved characters
+/// inside the name are `&`-escaped as in `browse_path` output.
 fn parse_qualified_name(segment: &str) -> QualifiedName {
     let body = segment.strip_prefix("ns=").unwrap_or(segment);
-    if let Some((head, rest)) = body.split_once(':')
-        && let Ok(ns) = head.parse::<u16>()
-    {
-        return QualifiedName::new(ns, rest);
+    match split_namespace_prefix(body) {
+        Some((ns, rest)) => QualifiedName::new(ns, unescape_browse_name(rest)),
+        None => QualifiedName::new(0, unescape_browse_name(segment)),
     }
-    QualifiedName::new(0, segment)
+}
+
+fn split_namespace_prefix(segment: &str) -> Option<(u16, &str)> {
+    let mut chars = segment.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '&' => {
+                chars.next();
+            }
+            ':' => {
+                return segment[..i]
+                    .parse::<u16>()
+                    .ok()
+                    .map(|ns| (ns, &segment[i + 1..]));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn split_path_segments(text: &str) -> Vec<String> {
+    let mut segments = Vec::new();
+    let mut current = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '&' => {
+                current.push(c);
+                if let Some(escaped) = chars.next() {
+                    current.push(escaped);
+                }
+            }
+            '/' => {
+                if !current.is_empty() {
+                    segments.push(std::mem::take(&mut current));
+                }
+            }
+            _ => current.push(c),
+        }
+    }
+    if !current.is_empty() {
+        segments.push(current);
+    }
+    segments
+}
+
+fn unescape_browse_name(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            if let Some(escaped) = chars.next() {
+                out.push(escaped);
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 async fn register_dynamic_type_loader(session: &Session) -> Result<()> {
@@ -1608,4 +1667,42 @@ async fn register_dynamic_type_loader(session: &Session) -> Result<()> {
     let loader: Arc<dyn TypeLoader> = Arc::new(DynamicTypeLoader::new(Arc::new(type_tree)));
     session.add_type_loader(loader);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn segment(ns: u16, name: &str) -> String {
+        format!("/{}", format_path_segment(ns, name))
+    }
+
+    #[test]
+    fn path_segments_round_trip_reserved_characters() {
+        let names = [
+            (0, "Objects"),
+            (2, "Line/1"),
+            (3, "a:b"),
+            (4, "x&y"),
+            (0, "v.1#2"),
+        ];
+        let path: String = names.iter().map(|(ns, n)| segment(*ns, n)).collect();
+        let segments = split_path_segments(&path);
+        assert_eq!(segments.len(), names.len());
+        for (seg, (ns, name)) in segments.iter().zip(names) {
+            let q = parse_qualified_name(seg);
+            assert_eq!(q.namespace_index, ns, "{seg}");
+            assert_eq!(q.name.as_ref(), name, "{seg}");
+        }
+    }
+
+    #[test]
+    fn parse_qualified_name_accepts_explicit_and_plain_forms() {
+        let q = parse_qualified_name("ns=5:Foo");
+        assert_eq!((q.namespace_index, q.name.as_ref()), (5, "Foo"));
+        let q = parse_qualified_name("Foo:Bar");
+        assert_eq!((q.namespace_index, q.name.as_ref()), (0, "Foo:Bar"));
+        let q = parse_qualified_name("Plain");
+        assert_eq!((q.namespace_index, q.name.as_ref()), (0, "Plain"));
+    }
 }

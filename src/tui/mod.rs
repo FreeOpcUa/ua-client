@@ -188,7 +188,6 @@ struct TuiState {
     engine: Engine,
     ctx: CursiveCtx,
     pending_quit: bool,
-    quit_scheduled: bool,
     last_connection: ConnectionState,
     last_applied_selection: Option<NodeId>,
     cli_path: Option<String>,
@@ -211,7 +210,6 @@ impl TuiState {
             ctx,
             cli_path,
             pending_quit: false,
-            quit_scheduled: false,
             last_connection: ConnectionState::Disconnected,
             last_applied_selection: None,
             dialog_open: false,
@@ -408,18 +406,9 @@ fn maybe_finish_quit(siv: &mut Cursive) {
     let Some(st) = siv.user_data::<TuiState>() else {
         return;
     };
-    if !st.pending_quit || st.quit_scheduled {
-        return;
+    if st.pending_quit && matches!(st.engine.model.connection, ConnectionState::Disconnected) {
+        siv.quit();
     }
-    if !matches!(st.engine.model.connection, ConnectionState::Disconnected) {
-        return;
-    }
-    st.quit_scheduled = true;
-    let sink = st.ctx.cb_sink.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        let _ = sink.send(Box::new(|s: &mut Cursive| s.quit()));
-    });
 }
 
 fn final_disconnect(siv: &mut Cursive) {

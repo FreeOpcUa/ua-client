@@ -327,49 +327,50 @@ pub(super) fn dispatch_action(siv: &mut Cursive, action: UiAction) {
 }
 
 fn sync_dialog(siv: &mut Cursive) {
-    let (want, have) = match siv.user_data::<TuiState>() {
-        Some(st) => (st.engine.model.endpoints_dialog_open, st.dialog_open),
-        None => return,
+    let Some(st) = siv.user_data::<TuiState>() else {
+        return;
     };
-    if want && !have {
-        endpoint_dialog::show(siv);
-    } else if !want && have {
-        endpoint_dialog::close(siv);
-    } else if want {
-        endpoint_dialog::refresh(siv);
-    }
-    sync_method_dialog(siv);
+    let endpoints = (st.engine.model.endpoints_dialog_open, st.dialog_open);
+    let method = (st.engine.model.method_call.is_some(), st.method_dialog_open);
+    let attr_edit = (
+        st.engine.model.attr_edit.is_some(),
+        st.attr_edit_dialog_open,
+    );
+    sync_one_dialog(
+        siv,
+        endpoints,
+        endpoint_dialog::show,
+        endpoint_dialog::close,
+        endpoint_dialog::refresh,
+    );
+    sync_one_dialog(
+        siv,
+        method,
+        method_dialog::show,
+        method_dialog::close,
+        method_dialog::refresh,
+    );
+    sync_one_dialog(
+        siv,
+        attr_edit,
+        attr_edit_dialog::show,
+        attr_edit_dialog::close,
+        attr_edit_dialog::refresh,
+    );
 }
 
-fn sync_method_dialog(siv: &mut Cursive) {
-    let (want, have) = match siv.user_data::<TuiState>() {
-        Some(st) => (st.engine.model.method_call.is_some(), st.method_dialog_open),
-        None => return,
-    };
-    if want && !have {
-        method_dialog::show(siv);
-    } else if !want && have {
-        method_dialog::close(siv);
-    } else if want {
-        method_dialog::refresh(siv);
-    }
-    sync_attr_edit_dialog(siv);
-}
-
-fn sync_attr_edit_dialog(siv: &mut Cursive) {
-    let (want, have) = match siv.user_data::<TuiState>() {
-        Some(st) => (
-            st.engine.model.attr_edit.is_some(),
-            st.attr_edit_dialog_open,
-        ),
-        None => return,
-    };
-    if want && !have {
-        attr_edit_dialog::show(siv);
-    } else if !want && have {
-        attr_edit_dialog::close(siv);
-    } else if want {
-        attr_edit_dialog::refresh(siv);
+fn sync_one_dialog(
+    siv: &mut Cursive,
+    (want, have): (bool, bool),
+    show: fn(&mut Cursive),
+    close: fn(&mut Cursive),
+    refresh: fn(&mut Cursive),
+) {
+    match (want, have) {
+        (true, false) => show(siv),
+        (false, true) => close(siv),
+        (true, true) => refresh(siv),
+        (false, false) => {}
     }
 }
 

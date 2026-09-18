@@ -1183,9 +1183,12 @@ fn build_tree_rows(model: &AppModel) -> Vec<TreeRow> {
         },
         label: format_row(
             0,
-            model.tree.expanded.contains(&root),
-            has_children,
-            selected == Some(&root),
+            RowState {
+                expanded: model.tree.expanded.contains(&root),
+                loading: model.tree.loading.contains(&root),
+                has_children,
+                selected: selected == Some(&root),
+            },
             &label,
         ),
     });
@@ -1204,25 +1207,18 @@ fn push_children(
         return;
     }
     let Some(children) = model.tree.children.get(parent) else {
-        if model.tree.loading.contains(parent) {
-            rows.push(TreeRow {
-                item: TreeItem {
-                    node_id: parent.clone(),
-                    has_children: false,
-                },
-                label: StyledString::plain(format!("{}(loading…)", indent(depth))),
-            });
-        }
         return;
     };
     for child in children {
         let expanded = model.tree.expanded.contains(&child.node_id);
-        let is_selected = selected == Some(&child.node_id);
         let label = format_row(
             depth,
-            expanded,
-            child.has_children,
-            is_selected,
+            RowState {
+                expanded,
+                loading: model.tree.loading.contains(&child.node_id),
+                has_children: child.has_children,
+                selected: selected == Some(&child.node_id),
+            },
             &child.display_name,
         );
         rows.push(TreeRow {
@@ -1238,22 +1234,25 @@ fn push_children(
     }
 }
 
-fn format_row(
-    depth: usize,
+struct RowState {
     expanded: bool,
+    loading: bool,
     has_children: bool,
     selected: bool,
-    label: &str,
-) -> StyledString {
-    let arrow = if !has_children {
+}
+
+fn format_row(depth: usize, state: RowState, label: &str) -> StyledString {
+    let arrow = if state.loading {
+        "⋯ "
+    } else if !state.has_children {
         "  "
-    } else if expanded {
+    } else if state.expanded {
         "▾ "
     } else {
         "▸ "
     };
     let text = format!("{}{arrow}{label}", indent(depth));
-    if selected {
+    if state.selected {
         StyledString::styled(text, selected_row_style())
     } else {
         StyledString::plain(text)

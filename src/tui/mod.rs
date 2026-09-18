@@ -84,7 +84,8 @@ pub fn run(
     siv.set_user_data(TuiState::new(engine, ctx, args.path));
 
     bootstrap_session(&mut siv);
-    siv.run();
+    siv.try_run()
+        .map_err(|e| anyhow::anyhow!("terminal init failed: {e}"))?;
     save_state(&mut siv);
     final_disconnect(&mut siv);
     Ok(())

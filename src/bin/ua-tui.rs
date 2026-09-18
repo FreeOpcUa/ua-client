@@ -1,4 +1,6 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 
 use clap::Parser;
 use tokio::runtime::Runtime;
@@ -23,9 +25,29 @@ fn main() -> ExitCode {
         }
     };
     let (engine, update_rx) = Engine::new(rt, log_rx);
-    if let Err(e) = tui::run(engine, update_rx, args) {
-        eprintln!("ua-tui: {e}");
-        return ExitCode::FAILURE;
+    let panic_message = capture_panic_message();
+    let outcome = catch_unwind(AssertUnwindSafe(|| tui::run(engine, update_rx, args)));
+    match outcome {
+        Ok(Ok(())) => ExitCode::SUCCESS,
+        Ok(Err(e)) => {
+            eprintln!("ua-tui: {e}");
+            ExitCode::FAILURE
+        }
+        Err(_) => {
+            let msg = panic_message.lock().ok().and_then(|m| m.clone());
+            eprintln!("ua-tui: {}", msg.unwrap_or_else(|| "panicked".to_string()));
+            ExitCode::FAILURE
+        }
     }
-    ExitCode::SUCCESS
+}
+
+fn capture_panic_message() -> Arc<Mutex<Option<String>>> {
+    let slot: Arc<Mutex<Option<String>>> = Arc::default();
+    let sink = slot.clone();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Ok(mut m) = sink.lock() {
+            *m = Some(info.to_string());
+        }
+    }));
+    slot
 }

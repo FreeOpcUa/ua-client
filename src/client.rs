@@ -53,12 +53,10 @@ enum State {
 
 pub struct UaClient {
     state: Mutex<State>,
-    /// When true, ClientBuilder is configured with `verify_server_certs(false)`,
-    /// which makes async-opcua skip server-certificate time, hostname and
-    /// application-URI checks. Defaults to `true` because many real servers
-    /// (Beckhoff TwinCAT, several Siemens setups, NAT'd deployments) ship
-    /// certificates that don't match the routable address the client uses.
-    /// A loud warning is emitted on every UaClient construction.
+    /// Passed to `ClientBuilder::verify_server_certs`. Off by default because
+    /// many real servers (Beckhoff TwinCAT, several Siemens setups, NAT'd
+    /// deployments) ship certificates whose hostname or application URI do
+    /// not match the address the client uses; a warning is logged at startup.
     verify_certificate_metadata: AtomicBool,
 }
 

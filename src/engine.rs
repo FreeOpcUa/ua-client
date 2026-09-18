@@ -189,14 +189,13 @@ impl Engine {
                 }
             }
             UiUpdate::MethodCallFinished { node, result } => {
-                if !self.method_call_targets(&node) {
-                    return;
-                }
                 let Some(MethodCallState::Calling {
                     node,
                     signature,
                     edited,
-                }) = self.model.method_call.take()
+                }) = self.model.method_call.take_if(
+                    |s| matches!(s, MethodCallState::Calling { node: n, .. } if *n == node),
+                )
                 else {
                     return;
                 };
@@ -300,25 +299,25 @@ impl Engine {
                 attr_name,
                 result,
             } => {
-                if !self.attr_edit_targets(&node, &attr_name) {
+                let Some(AttributeEditState::Writing {
+                    node,
+                    attr_name,
+                    target,
+                    edited,
+                }) = self.model.attr_edit.take_if(|s| {
+                    matches!(
+                        s,
+                        AttributeEditState::Writing { node: n, attr_name: a, .. }
+                            if *n == node && *a == attr_name
+                    )
+                })
+                else {
                     return;
-                }
+                };
                 match result {
-                    Ok(()) => {
-                        self.model.attr_edit = None;
-                        self.spawn_node_summary(ctx, node);
-                    }
+                    Ok(()) => self.spawn_node_summary(ctx, node),
                     Err(error) => {
                         tracing::error!("write {node} {attr_name} failed: {error}");
-                        let Some(AttributeEditState::Writing {
-                            node,
-                            attr_name,
-                            target,
-                            edited,
-                        }) = self.model.attr_edit.take()
-                        else {
-                            return;
-                        };
                         self.model.attr_edit = Some(AttributeEditState::Inputs {
                             node,
                             attr_name,

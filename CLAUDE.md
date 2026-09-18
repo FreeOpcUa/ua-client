@@ -1,6 +1,6 @@
 # ua-client
 
-OPC UA browser/inspector in Rust with a terminal UI (`cursive`, default) and a desktop GUI (`egui`/`eframe`). Uses `async-opcua` from crates.io.
+Terminal OPC UA browser/inspector in Rust. The binary is `ua-tui`, built on `cursive` (crossterm backend) and `async-opcua` from crates.io.
 
 ## Build & run
 
@@ -14,44 +14,53 @@ To exercise it end-to-end, run `cd ../async-opcua && cargo run -p async-opcua-si
 
 ## Architecture — Model–View–Update
 
-The app is structured as MVU on top of egui + tokio. **Do not break this layering** when adding features.
+The app is MVU on top of cursive + tokio. **Do not break this layering** when adding features.
 
 ```
-View (ui/*.rs, pure)  ──reads──▶  Model (model.rs, plain data)
-       │                                ▲
-       │ pushes UiAction                │ &mut, apply UiUpdate
-       ▼                                │
-   Update (app.rs)  ──spawns──▶  UaClient (client.rs, async)
-                       result via mpsc       │
-                                             ▼
-                                   async-opcua Session
+View (tui/*, cursive)  ──reads snapshot──▶  Model (model.rs, plain data)
+       │                                          ▲
+       │ dispatch_action(UiAction)                │ &mut, apply UiUpdate
+       ▼                                          │
+   Engine (engine.rs)  ──spawns──▶  UaClient (client.rs, async)
+                       result via mpsc        │
+                                              ▼
+                                    async-opcua Session
 ```
 
 Three invariants:
 
-1. **Model is plain data.** `AppModel` in `src/model.rs` holds no `egui::*`, no `async-opcua` `Session`, no `tokio::*`. Anything beyond plain types/data goes elsewhere.
-2. **Views are pure.** Each `src/ui/*.rs` exposes `fn draw(model: &AppModel, ui: &mut egui::Ui, actions: &mut Vec<UiAction>)`. Views render the model and append user intents — they do not mutate, do not call the client, do not spawn tasks.
-3. **Update is the only mutator.** `UaApp::update()` in `src/app.rs` (a) drains `update_rx` and applies each `UiUpdate` to the model, (b) calls `ui::draw`, (c) dispatches each `UiAction` — either mutates the model directly (local action) or spawns a tokio task on `self.rt` that sends a `UiUpdate` back when done.
+1. **Model is plain data.** `AppModel` in `src/model.rs` holds no `cursive::*`, no `async-opcua` `Session`, no `tokio::*`.
+2. **Views only read and dispatch.** `src/tui/*` takes a `ModelSnapshot` of the model to rebuild widgets, and turns key presses into `UiAction`s passed to `dispatch_action`. Views never mutate the model, call the client or spawn tasks.
+3. **Engine is the only mutator.** `Engine::apply_update` applies each `UiUpdate` to the model. `Engine::dispatch` handles each `UiAction`: either it mutates the model directly (local action) or spawns a tokio task on `self.rt` that sends a `UiUpdate` back when done.
 
-`UaClient` (`src/client.rs`) is the **only** surface that touches `async-opcua`. **No async-opcua types must leak past it** — it always returns plain types from `src/types.rs` (`TreeChild`, `NodeSummary`, `ReferenceRow`). Exception: `NodeId` and `NodeClass` are re-used directly because they are cheap, `Hash+Eq+Clone`, and used as map keys.
+`Engine` is generic over a `FrontendCtx` (repaint, clipboard, file picker). The TUI implements it as `CursiveCtx`, which wakes cursive through its `CbSink`.
+
+`UaClient` (`src/client.rs`) is the **only** surface that touches `async-opcua`. **No async-opcua types must leak past it** — it returns plain types from `src/types.rs`. Exception: `NodeId`, `NodeClass` and `Variant` (for parsed write/call inputs) are used directly because they are cheap and used as keys or opaque payloads.
 
 ## Modules
 
-| File                     | Role                                                                                            |
-| ------------------------ | ----------------------------------------------------------------------------------------------- |
-| `src/main.rs`            | eframe entry, builds tokio Runtime and tracing layer                                            |
-| `src/app.rs`             | `UaApp: eframe::App` — Update step, channel plumbing, `save()` for persistence                  |
-| `src/model.rs`           | `AppModel`, `TreeModel`, `ConnectionState`, `DetailTab`                                         |
-| `src/messages.rs`        | `UiAction` (View→Update), `UiUpdate` (async→Update)                                             |
-| `src/client.rs`          | `UaClient` async OPC UA bridge                                                                  |
-| `src/types.rs`           | Plain data crossing the channel boundary                                                        |
-| `src/logger.rs`          | tracing `Layer` that emits `UiUpdate::Log`                                                      |
-| `src/ui/mod.rs`          | Panel layout (top URI bar, left tree, bottom log, central split)                                |
-| `src/ui/connect_bar.rs`  | URI textbox + history dropdown + Connect/Disconnect                                             |
-| `src/ui/tree.rs`         | Lazy-loaded address-space tree                                                                  |
-| `src/ui/node_summary.rs` | Upper-right summary widget                                                                      |
-| `src/ui/tabs.rs`         | Lower-right tabs: Attributes / Events / Data Changes / References (only References implemented) |
-| `src/ui/log_panel.rs`    | Bottom log                                                                                      |
+| File                          | Role                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `src/bin/ua-tui.rs`           | Entry: parses `TuiArgs`, builds tokio Runtime, tracing, `Engine`, runs TUI |
+| `src/lib.rs`                  | Module list                                                              |
+| `src/engine.rs`               | `Engine`, `FrontendCtx`, `apply_update`, `dispatch`, `spawn_*` helpers    |
+| `src/model.rs`                | `AppModel`, `TreeModel`, `ConnectionState`, dialog state enums           |
+| `src/messages.rs`             | `UiAction` (View→Engine), `UiUpdate` (async→Engine)                      |
+| `src/client.rs`               | `UaClient` async OPC UA bridge, value parsing/formatting                 |
+| `src/types.rs`                | Plain data crossing the channel boundary                                 |
+| `src/logger.rs`               | tracing `Layer` that emits `UiUpdate::Log`                               |
+| `src/tui/mod.rs`              | Layout, global keys, `TuiState`, `CursiveCtx`, update pump, refresh_*    |
+| `src/tui/args.rs`             | clap `TuiArgs` (`--url`, `--path`)                                       |
+| `src/tui/persist.rs`          | `SavedState` JSON at `$XDG_CONFIG_HOME/ua-client/tui-state.json`         |
+| `src/tui/endpoint_dialog.rs`  | Endpoint discovery / security / auth dialog                              |
+| `src/tui/method_dialog.rs`    | Method call dialog                                                       |
+| `src/tui/attr_edit_dialog.rs` | Attribute write dialog                                                   |
+| `src/tui/focus_frame.rs`      | Panel frame that highlights when focused                                 |
+| `src/tui/focus_gate.rs`       | Wrapper that makes a view unfocusable when disabled                      |
+
+## Update flow in the TUI
+
+Async results arrive on `update_rx`. `start_update_pump` forwards each `UiUpdate` through cursive's `CbSink` to `apply_and_refresh`, which calls `Engine::apply_update`, then `refresh_all` (rebuilds every pane from a `ModelSnapshot`), `sync_dialog` (opens/closes/updates dialogs from model state), and `maybe_finish_quit`.
 
 ## Adding async work
 
@@ -60,29 +69,32 @@ When a user interaction triggers an OPC UA call:
 1. Add a variant to `UiAction` (view-side).
 2. Add a variant to `UiUpdate` (result-side).
 3. Implement the async method on `UaClient` — it must return plain types only.
-4. In `UaApp::dispatch`, add a `spawn_*` helper that clones `self.client`, `self.update_tx`, `ctx`; spawns on `self.rt`; sends a `UiUpdate` and calls `ctx.request_repaint()` from the task.
-5. In `UaApp::apply_update`, handle the new `UiUpdate` variant — typically guarded by checking `self.model.selected == Some(&node)` so late responses for stale selections are dropped.
+4. In `Engine::dispatch`, add a `spawn_*` helper that clones `self.client`, `self.update_tx`, `ctx`; spawns on `self.rt`; sends a `UiUpdate` and calls `ctx.request_repaint()` from the task.
+5. In `Engine::apply_update`, handle the new `UiUpdate` variant — typically guarded by checking `self.model.selected == Some(&node)` (or the matching dialog state) so late responses for stale selections are dropped.
+6. In `src/tui/mod.rs`, bind a key in `install_global_keys` (or a dialog button) that calls `dispatch_action`, and render the new model state in the relevant `refresh_*`.
 
 ## async-opcua specifics
 
 - Entry point is `opcua::client::{ClientBuilder, IdentityToken}`, `opcua::types::*`.
-- `Client::connect_to_matching_endpoint(endpoint, IdentityToken)` returns `(Arc<Session>, SessionEventLoop)`. Always `event_loop.spawn()` and `session.wait_for_connection().await` before using the session. Always `session.disconnect().await` then await the event-loop handle on disconnect.
-- Browse: `session.browse(&[BrowseDescription], max_refs, view)`. Hierarchical-only: `reference_type_id = ReferenceTypeId::HierarchicalReferences`, `include_subtypes = true`, `BrowseDirection::Forward`. All references (for the References tab): `ReferenceTypeId::References`, `BrowseDirection::Both`.
-- Read attributes: `session.read(&[ReadValueId], TimestampsToReturn, max_age)`. Construct via `ReadValueId::new(node_id, AttributeId::DisplayName)`.
-- `ReferenceDescription.node_id` is an `ExpandedNodeId` — pull `.node_id` (a `NodeId`) for local use.
-- Reference-type display names are resolved via a follow-up `Read` for `AttributeId::DisplayName` (see `resolve_reference_type_name` in `client.rs`).
+- Connection fetches endpoints with `get_server_endpoints_from_url`, forces the transport URL back to what the user typed, then `connect_to_endpoint_directly`. The `SessionEventLoop` is driven via `event_loop.enter()` so `ConnectionLost` / `Reconnected` / `ReconnectFailed` can be forwarded as `UiUpdate`s. Always `session.wait_for_connection().await` before using the session, and `session.disconnect().await` then await the event-loop handle on disconnect.
+- Browse: `session.browse(&[BrowseDescription], max_refs, view)`. Hierarchical-only: `ReferenceTypeId::HierarchicalReferences`, `include_subtypes = true`, `BrowseDirection::Forward`. All references: `ReferenceTypeId::References`, `BrowseDirection::Both`. `HasEventSource`/`HasNotifier` are filtered out of the tree.
+- Read attributes: `session.read(&[ReadValueId], TimestampsToReturn, max_age)`, constructed via `ReadValueId::new(node_id, AttributeId::X)`.
+- `ReferenceDescription.node_id` is an `ExpandedNodeId` — pull `.node_id` for local use.
+- Subscriptions: one client-side `SubState` per session (`create_subscription` once, then `create_monitored_items` per node). After a fresh reconnect the engine calls `reset_subscription_state` and re-subscribes everything.
+- Custom structures are decoded through `DynamicTypeLoader` and rendered via JSON into `ValueTree`.
 
 ## Persistence
 
-`eframe` is built with the `persistence` feature. `UaApp::save` persists `endpoint_url` and `endpoint_history` via `eframe::set_value`; `UaApp::new` reads them back from `cc.storage`. egui also persists panel sizes (e.g. the resizable splits) automatically through this mechanism.
+`src/tui/persist.rs` saves `SavedState` (endpoint URL, history, per-URL last selection path, per-URL connection prefs, never passwords) as JSON on quit and loads it at startup. Pane sizes are not persisted.
 
-If you add new persisted state, put `pub const STORAGE_*` keys near the top of `app.rs` and add matching `set_value` / `get_value` calls.
+If you add new persisted state, add a `#[serde(default)]` field to `SavedState` and map it in `restore_persisted_state` / `save_state` in `src/tui/mod.rs`.
 
 ## Conventions
 
 - `cargo clippy --all-targets -- -D warnings` must stay clean.
-- Edition 2021.
-- Plain types in `types.rs` use `derive(Debug, Clone)`. Persisted types add `serde::{Serialize, Deserialize}` only on the fields actually saved (currently `endpoint_url: String` and `endpoint_history: Vec<String>` — both stdlib types, no custom derive needed).
+- Edition 2024.
+- Plain types in `types.rs` use `derive(Debug, Clone)`. Only types that are saved to disk derive `serde::{Serialize, Deserialize}`.
 - Tracing: targets are crate-scoped; default filter is `info,opcua=info,ua_client=debug`. Override via `RUST_LOG`.
 - The address-space root is `NodeId::new(0, ObjectId::RootFolder as u32)` — set on `AppModel::default()`.
 - Default to writing no comments. Only add one when the _why_ is non-obvious — a hidden constraint, a subtle invariant, a workaround for a specific bug, or behavior that would surprise a reader. Well-named identifiers should already convey _what_ the code does. Never reference the current task, the last commit, a recent fix, or which caller motivated the line ("// CLI override beats saved selection", "// added for the X flow", "// fixes #123") — that context belongs in the commit message, not the source.
+- An unmaintained egui desktop front-end lives on the `egui` branch. Do not reintroduce GUI code or features on `main`.

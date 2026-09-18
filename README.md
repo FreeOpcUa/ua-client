@@ -1,13 +1,8 @@
 # ua-client
 
-A native OPC UA browser/inspector in Rust. Connect to a server, browse the address space, inspect node attributes and references, and call methods.
+A terminal OPC UA browser/inspector in Rust. Connect to a server, browse the address space, inspect node attributes and references, subscribe to values, write attributes and call methods.
 
-Ships two front-ends sharing the same MVU core:
-
-- **`ua-tui`** — terminal UI built on [`cursive`](https://crates.io/crates/cursive). **Built by default.** Currently the focus of development.
-- **`ua-client`** — egui/eframe desktop GUI. **Opt-in** via the `egui` feature; lagging behind the TUI feature-wise.
-
-Both are built on [`async-opcua`](https://crates.io/crates/async-opcua).
+The binary is `ua-tui`, built on [`cursive`](https://crates.io/crates/cursive) and [`async-opcua`](https://crates.io/crates/async-opcua).
 
 ![ua-client](https://raw.githubusercontent.com/FreeOpcUa/ua-client/main/ua-client.png)
 
@@ -24,14 +19,8 @@ Both are built on [`async-opcua`](https://crates.io/crates/async-opcua).
 
 ## Build & run
 
-The TUI is the only front-end built by default. The egui GUI is gated behind the `egui` feature so the default build stays lean.
-
 ```bash
-# TUI (default)
-cargo run --bin ua-tui
-
-# egui GUI (opt-in)
-cargo run --features egui --bin ua-client
+cargo run
 ```
 
 Set `RUST_LOG` to control verbosity; the default is `info,opcua=info,ua_client=debug`.
@@ -120,7 +109,7 @@ Working in `ua-tui`: browse, read attributes / references, Anonymous / Username 
 
 Not yet implemented: event subscriptions, ArrayDimensions / role-permission edits, custom-type editing for method inputs and Value writes that aren't built-in primitives.
 
-The `ua-client` (egui) front-end is lagging behind the TUI; build it with `--features egui` if you want to try it.
+An experimental egui desktop front-end lives on the `egui` branch and is no longer maintained.
 
 ## License
 

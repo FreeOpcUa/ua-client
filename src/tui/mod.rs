@@ -253,11 +253,16 @@ impl FrontendCtx for CursiveCtx {
     }
 
     fn set_clipboard(&self, text: &str) {
-        if let Ok(mut guard) = self.clipboard.lock()
-            && let Some(cb) = guard.as_mut()
-            && let Err(e) = cb.set_text(text.to_owned())
-        {
-            tracing::warn!("clipboard write failed: {e}");
+        let Ok(mut guard) = self.clipboard.lock() else {
+            return;
+        };
+        match guard.as_mut() {
+            Some(cb) => {
+                if let Err(e) = cb.set_text(text.to_owned()) {
+                    tracing::warn!("clipboard write failed: {e}; text: {text}");
+                }
+            }
+            None => tracing::info!("clipboard unavailable; text: {text}"),
         }
     }
 

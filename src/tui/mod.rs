@@ -785,68 +785,103 @@ fn install_global_keys(siv: &mut Cursive) {
     siv.clear_global_callbacks(Event::CtrlChar('c'));
     siv.set_on_pre_event(Event::CtrlChar('c'), request_quit);
     siv.add_global_callback('q', request_quit);
-    siv.add_global_callback(Key::Esc, |s| dispatch_action(s, UiAction::ClearSelection));
-    siv.add_global_callback('r', |s| dispatch_action(s, UiAction::RefreshClicked));
-    siv.add_global_callback('p', |s| {
-        if let Some(node) = current_selection(s) {
-            dispatch_action(s, UiAction::CopyPath(node));
-        } else {
-            tracing::warn!("no node selected; nothing to copy");
+    siv.add_global_callback(
+        Key::Esc,
+        unless_dialog_open(|s| dispatch_action(s, UiAction::ClearSelection)),
+    );
+    siv.add_global_callback(
+        'r',
+        unless_dialog_open(|s| dispatch_action(s, UiAction::RefreshClicked)),
+    );
+    siv.add_global_callback(
+        'p',
+        unless_dialog_open(|s| {
+            if let Some(node) = current_selection(s) {
+                dispatch_action(s, UiAction::CopyPath(node));
+            } else {
+                tracing::warn!("no node selected; nothing to copy");
+            }
+        }),
+    );
+    siv.add_global_callback(
+        'n',
+        unless_dialog_open(|s| {
+            if let Some(node) = current_selection(s) {
+                dispatch_action(s, UiAction::CopyNodeId(node));
+            } else {
+                tracing::warn!("no node selected; nothing to copy");
+            }
+        }),
+    );
+    siv.add_global_callback(
+        'v',
+        unless_dialog_open(|s| dispatch_action(s, UiAction::CopyNodeValue)),
+    );
+    siv.add_global_callback(
+        'c',
+        unless_dialog_open(|s| {
+            if let Some(node) = current_selection(s) {
+                dispatch_action(s, UiAction::OpenMethodCall(node));
+            } else {
+                tracing::warn!("no node selected; select a Method node first");
+            }
+        }),
+    );
+    siv.add_global_callback(
+        's',
+        unless_dialog_open(|s| {
+            let Some(node) = current_selection(s) else {
+                tracing::warn!("no node selected; press Enter on a tree node first");
+                return;
+            };
+            dispatch_action(s, UiAction::Subscribe(node));
+        }),
+    );
+    siv.add_global_callback(
+        'S',
+        unless_dialog_open(|s| {
+            let Some(node) = current_selection(s) else {
+                return;
+            };
+            let subscribed = s
+                .user_data::<TuiState>()
+                .map(|st| {
+                    st.engine
+                        .model
+                        .subscriptions
+                        .iter()
+                        .any(|r| r.node_id == node)
+                })
+                .unwrap_or(false);
+            if !subscribed {
+                return;
+            }
+            dispatch_action(s, UiAction::Unsubscribe(node));
+        }),
+    );
+    siv.add_global_callback(
+        'e',
+        unless_dialog_open(|s| {
+            let Some(node) = current_selection(s) else {
+                tracing::warn!("no node selected; press Enter on a tree node first");
+                return;
+            };
+            let Some(attr_name) = attr_cursor_name(s) else {
+                tracing::warn!("no attribute under cursor in Attributes pane");
+                return;
+            };
+            dispatch_action(s, UiAction::OpenAttributeEdit { node, attr_name });
+        }),
+    );
+    siv.add_global_callback('?', unless_dialog_open(show_help));
+}
+
+fn unless_dialog_open(action: fn(&mut Cursive)) -> impl Fn(&mut Cursive) {
+    move |siv| {
+        if siv.screen().len() <= 1 {
+            action(siv);
         }
-    });
-    siv.add_global_callback('n', |s| {
-        if let Some(node) = current_selection(s) {
-            dispatch_action(s, UiAction::CopyNodeId(node));
-        } else {
-            tracing::warn!("no node selected; nothing to copy");
-        }
-    });
-    siv.add_global_callback('v', |s| dispatch_action(s, UiAction::CopyNodeValue));
-    siv.add_global_callback('c', |s| {
-        if let Some(node) = current_selection(s) {
-            dispatch_action(s, UiAction::OpenMethodCall(node));
-        } else {
-            tracing::warn!("no node selected; select a Method node first");
-        }
-    });
-    siv.add_global_callback('s', |s| {
-        let Some(node) = current_selection(s) else {
-            tracing::warn!("no node selected; press Enter on a tree node first");
-            return;
-        };
-        dispatch_action(s, UiAction::Subscribe(node));
-    });
-    siv.add_global_callback('S', |s| {
-        let Some(node) = current_selection(s) else {
-            return;
-        };
-        let subscribed = s
-            .user_data::<TuiState>()
-            .map(|st| {
-                st.engine
-                    .model
-                    .subscriptions
-                    .iter()
-                    .any(|r| r.node_id == node)
-            })
-            .unwrap_or(false);
-        if !subscribed {
-            return;
-        }
-        dispatch_action(s, UiAction::Unsubscribe(node));
-    });
-    siv.add_global_callback('e', |s| {
-        let Some(node) = current_selection(s) else {
-            tracing::warn!("no node selected; press Enter on a tree node first");
-            return;
-        };
-        let Some(attr_name) = attr_cursor_name(s) else {
-            tracing::warn!("no attribute under cursor in Attributes pane");
-            return;
-        };
-        dispatch_action(s, UiAction::OpenAttributeEdit { node, attr_name });
-    });
-    siv.add_global_callback('?', show_help);
+    }
 }
 
 fn current_selection(siv: &mut Cursive) -> Option<NodeId> {

@@ -529,58 +529,66 @@ fn with_subs_resize<V: cursive::view::View + 'static>(view: V) -> OnEventView<V>
 }
 
 fn resize_subs(siv: &mut Cursive, delta: isize) {
-    let Some(h) = siv.user_data::<TuiState>().map(|st| {
-        let h = (st.subs_height as isize + delta)
-            .clamp(MIN_PANE_HEIGHT as isize, MAX_PANE_HEIGHT as isize) as usize;
-        st.subs_height = h;
-        h
-    }) else {
-        return;
-    };
-    siv.call_on_name(ID_SUBS_SIZE, |v: &mut ResizedView<BoxedView>| {
-        v.set_height(SizeConstraint::Fixed(h));
-    });
+    resize_pane(
+        siv,
+        |st| &mut st.subs_height,
+        ID_SUBS_SIZE,
+        Orientation::Vertical,
+        delta,
+    );
 }
 
 fn resize_tree(siv: &mut Cursive, delta: isize) {
-    let Some(width) = siv.user_data::<TuiState>().map(|st| {
-        let w = (st.tree_width as isize + delta)
-            .clamp(MIN_TREE_WIDTH as isize, MAX_TREE_WIDTH as isize) as usize;
-        st.tree_width = w;
-        w
-    }) else {
-        return;
-    };
-    siv.call_on_name(ID_TREE_SIZE, |v: &mut ResizedView<BoxedView>| {
-        v.set_width(SizeConstraint::Fixed(width));
-    });
+    resize_pane(
+        siv,
+        |st| &mut st.tree_width,
+        ID_TREE_SIZE,
+        Orientation::Horizontal,
+        delta,
+    );
 }
 
 fn resize_attrs(siv: &mut Cursive, delta: isize) {
-    let Some(h) = siv.user_data::<TuiState>().map(|st| {
-        let h = (st.attrs_height as isize + delta)
-            .clamp(MIN_PANE_HEIGHT as isize, MAX_PANE_HEIGHT as isize) as usize;
-        st.attrs_height = h;
-        h
-    }) else {
-        return;
-    };
-    siv.call_on_name(ID_ATTRS_SIZE, |v: &mut ResizedView<BoxedView>| {
-        v.set_height(SizeConstraint::Fixed(h));
-    });
+    resize_pane(
+        siv,
+        |st| &mut st.attrs_height,
+        ID_ATTRS_SIZE,
+        Orientation::Vertical,
+        delta,
+    );
 }
 
 fn resize_log(siv: &mut Cursive, delta: isize) {
-    let Some(h) = siv.user_data::<TuiState>().map(|st| {
-        let h = (st.log_height as isize + delta)
-            .clamp(MIN_PANE_HEIGHT as isize, MAX_PANE_HEIGHT as isize) as usize;
-        st.log_height = h;
-        h
+    resize_pane(
+        siv,
+        |st| &mut st.log_height,
+        ID_LOG_SIZE,
+        Orientation::Vertical,
+        delta,
+    );
+}
+
+fn resize_pane(
+    siv: &mut Cursive,
+    size_of: fn(&mut TuiState) -> &mut usize,
+    id: &str,
+    orientation: Orientation,
+    delta: isize,
+) {
+    let (min, max) = match orientation {
+        Orientation::Horizontal => (MIN_TREE_WIDTH, MAX_TREE_WIDTH),
+        Orientation::Vertical => (MIN_PANE_HEIGHT, MAX_PANE_HEIGHT),
+    };
+    let Some(size) = siv.user_data::<TuiState>().map(|st| {
+        let slot = size_of(st);
+        *slot = (*slot as isize + delta).clamp(min as isize, max as isize) as usize;
+        *slot
     }) else {
         return;
     };
-    siv.call_on_name(ID_LOG_SIZE, |v: &mut ResizedView<BoxedView>| {
-        v.set_height(SizeConstraint::Fixed(h));
+    siv.call_on_name(id, |v: &mut ResizedView<BoxedView>| match orientation {
+        Orientation::Horizontal => v.set_width(SizeConstraint::Fixed(size)),
+        Orientation::Vertical => v.set_height(SizeConstraint::Fixed(size)),
     });
 }
 

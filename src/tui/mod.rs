@@ -864,43 +864,7 @@ fn attr_cursor_name(siv: &mut Cursive) -> Option<String> {
 }
 
 fn show_help(siv: &mut Cursive) {
-    let body = "\
-Navigation:
-  Tab / Shift+Tab    Move focus between widgets
-  Arrows / j / k     Move within the focused widget
-  Enter              Select node (and expand/collapse if it has children)
-  Esc                Clear selection
-  r                  Refresh selected node
-
-Resize (focus-dependent):
-  Alt+Left/Right     Tree pane width (when tree focused)
-  Alt+Up/Down        Attributes/References split (when attrs or refs focused)
-  Alt+Up/Down        Log height (when log focused)
-
-Copy to clipboard (selected node):
-  p                  Copy browse path (e.g. /Objects/Server)
-  n                  Copy NodeId (e.g. ns=1;i=1234)
-  v                  Copy Value attribute
-
-Method:
-  c                  Call selected Method (opens input dialog)
-
-Subscriptions:
-  s                  Subscribe to selected node (live value in Subscriptions pane)
-  Shift+s            Unsubscribe selected node
-
-Attribute editing:
-  e                  Edit the attribute under the Attributes pane cursor.
-                     Writable: Value, DisplayName, Description, BrowseName,
-                     Historizing, Executable, UserExecutable, IsAbstract,
-                     Symmetric, ContainsNoLoops, WriteMask, UserWriteMask,
-                     AccessLevelEx, AccessLevel, UserAccessLevel,
-                     EventNotifier, MinimumSamplingInterval, ValueRank.
-
-Other:
-  q / Ctrl+C         Quit (disconnects cleanly first)
-  ?                  This help";
-    push_dismissable(siv, Dialog::info(body).title("Keys"));
+    push_dismissable(siv, Dialog::info(args::KEY_HELP).title("Keys"));
 }
 
 #[derive(Clone)]

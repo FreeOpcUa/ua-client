@@ -310,13 +310,48 @@ fn start_update_pump(
     });
 }
 
+enum RefreshScope {
+    Log,
+    Subscriptions,
+    All,
+}
+
+fn refresh_scope(update: &UiUpdate) -> RefreshScope {
+    match update {
+        UiUpdate::Log(_) => RefreshScope::Log,
+        UiUpdate::DataChange { .. } => RefreshScope::Subscriptions,
+        _ => RefreshScope::All,
+    }
+}
+
 fn apply_and_refresh(siv: &mut Cursive, update: UiUpdate) {
+    let scope = refresh_scope(&update);
     siv.with_user_data(|st: &mut TuiState| {
         let ctx = st.ctx.clone();
         st.engine.apply_update(&ctx, update);
     });
-    refresh_all(siv);
-    sync_dialog(siv);
+    match scope {
+        RefreshScope::Log => {
+            if let Some(text) = siv
+                .user_data::<TuiState>()
+                .map(|st| build_log_text(&st.engine.model))
+            {
+                refresh_log(siv, &text);
+            }
+        }
+        RefreshScope::Subscriptions => {
+            if let Some(rows) = siv
+                .user_data::<TuiState>()
+                .map(|st| build_subs_rows(&st.engine.model))
+            {
+                refresh_subs(siv, &rows);
+            }
+        }
+        RefreshScope::All => {
+            refresh_all(siv);
+            sync_dialog(siv);
+        }
+    }
     maybe_finish_quit(siv);
 }
 
@@ -914,8 +949,8 @@ fn refresh_all(siv: &mut Cursive) {
     refresh_tree(siv, &snap);
     refresh_attrs(siv, &snap);
     refresh_refs(siv, &snap);
-    refresh_subs(siv, &snap);
-    refresh_log(siv, &snap);
+    refresh_subs(siv, &snap.subs_rows);
+    refresh_log(siv, &snap.log_text);
     refresh_focus_gates(siv, &snap);
     track_connection_change(siv);
 }
@@ -1130,32 +1165,32 @@ fn refresh_refs(siv: &mut Cursive, snap: &ModelSnapshot) {
     });
 }
 
-fn refresh_subs(siv: &mut Cursive, snap: &ModelSnapshot) {
+fn refresh_subs(siv: &mut Cursive, subs_rows: &[SubRow]) {
     siv.call_on_name(ID_SUBS, |v: &mut SelectView<NodeId>| {
         let cursor = v.selection().map(|n| (*n).clone());
         v.clear();
-        if snap.subs_rows.is_empty() {
+        if subs_rows.is_empty() {
             v.add_item(
                 "(no subscriptions — press s on a node to subscribe)",
                 NodeId::null(),
             );
             return;
         }
-        for row in &snap.subs_rows {
+        for row in subs_rows {
             v.add_item(row.label.clone(), row.node_id.clone());
         }
         if let Some(c) = cursor
-            && let Some(idx) = snap.subs_rows.iter().position(|r| r.node_id == c)
+            && let Some(idx) = subs_rows.iter().position(|r| r.node_id == c)
         {
             v.set_selection(idx);
         }
     });
 }
 
-fn refresh_log(siv: &mut Cursive, snap: &ModelSnapshot) {
+fn refresh_log(siv: &mut Cursive, log_text: &str) {
     siv.call_on_name(ID_LOG, |v: &mut ScrollView<TextView>| {
         let follow = v.is_at_bottom();
-        v.get_inner_mut().set_content(snap.log_text.clone());
+        v.get_inner_mut().set_content(log_text.to_owned());
         if follow {
             v.scroll_to_bottom();
         }

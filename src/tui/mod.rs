@@ -767,7 +767,9 @@ fn build_attrs_view() -> impl cursive::view::View {
 fn build_refs_view() -> impl cursive::view::View {
     SelectView::<NodeId>::new()
         .on_submit(|siv, target: &NodeId| {
-            dispatch_action(siv, UiAction::NodeSelected(target.clone()));
+            if !target.is_null() {
+                dispatch_action(siv, UiAction::NodeSelected(target.clone()));
+            }
         })
         .with_name(ID_REFS)
         .scrollable()

@@ -798,33 +798,10 @@ impl Engine {
                     return;
                 }
             };
-            let chain = match client.node_path(&target).await {
-                Ok(c) => c,
-                Err(e) => {
-                    tracing::warn!("node_path for '{path}' failed: {e}");
-                    return;
-                }
-            };
-            if chain.is_empty() {
-                return;
+            match client.node_path(&target).await {
+                Ok(chain) => expand_chain_and_select(&client, &tx, chain).await,
+                Err(e) => tracing::warn!("node_path for '{path}' failed: {e}"),
             }
-            let final_target = chain.last().cloned().unwrap();
-            for parent in chain.iter().take(chain.len() - 1) {
-                match client.browse_children(parent).await {
-                    Ok(children) => {
-                        let _ = tx.send(UiUpdate::ChildrenLoaded {
-                            parent: parent.clone(),
-                            children: Ok(children),
-                        });
-                    }
-                    Err(e) => {
-                        tracing::warn!("navigate: browse_children({parent}) failed: {e}");
-                        ctx.request_repaint();
-                        return;
-                    }
-                }
-            }
-            let _ = tx.send(UiUpdate::RestoreSelection(final_target));
             ctx.request_repaint();
         });
     }
@@ -834,26 +811,7 @@ impl Engine {
         let tx = self.update_tx.clone();
         let ctx = ctx.clone();
         self.rt.spawn(async move {
-            if path.is_empty() {
-                return;
-            }
-            let target = path.last().cloned().unwrap();
-            for parent in path.iter().take(path.len() - 1) {
-                match client.browse_children(parent).await {
-                    Ok(children) => {
-                        let _ = tx.send(UiUpdate::ChildrenLoaded {
-                            parent: parent.clone(),
-                            children: Ok(children),
-                        });
-                    }
-                    Err(e) => {
-                        tracing::warn!("restore: browse_children({parent}) failed: {e}");
-                        ctx.request_repaint();
-                        return;
-                    }
-                }
-            }
-            let _ = tx.send(UiUpdate::RestoreSelection(target));
+            expand_chain_and_select(&client, &tx, path).await;
             ctx.request_repaint();
         });
     }
@@ -1025,6 +983,31 @@ impl Engine {
             ctx.request_repaint();
         });
     }
+}
+
+async fn expand_chain_and_select(
+    client: &UaClient,
+    tx: &mpsc::UnboundedSender<UiUpdate>,
+    chain: Vec<NodeId>,
+) {
+    let Some((target, ancestors)) = chain.split_last() else {
+        return;
+    };
+    for parent in ancestors {
+        match client.browse_children(parent).await {
+            Ok(children) => {
+                let _ = tx.send(UiUpdate::ChildrenLoaded {
+                    parent: parent.clone(),
+                    children: Ok(children),
+                });
+            }
+            Err(e) => {
+                tracing::warn!("browse_children({parent}) failed while expanding path: {e}");
+                return;
+            }
+        }
+    }
+    let _ = tx.send(UiUpdate::RestoreSelection(target.clone()));
 }
 
 fn render_value_for_clipboard(value: &ValueTree) -> String {

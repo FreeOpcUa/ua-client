@@ -46,6 +46,11 @@ struct SubState {
     next_handle: u32,
 }
 
+struct ItemTicket {
+    sub_id: u32,
+    client_handle: u32,
+}
+
 enum State {
     Disconnected,
     Connected(Connected),
@@ -504,110 +509,84 @@ impl UaClient {
         node: NodeId,
         tx: mpsc::UnboundedSender<UiUpdate>,
     ) -> Result<String> {
-        let mut guard = self.state.lock().await;
-        let connected = match &mut *guard {
-            State::Connected(c) => c,
-            State::Disconnected => return Err(anyhow!("not connected")),
-        };
-        let session = connected.session.clone();
+        let session = self.session().await?;
+        let ticket = self.reserve_monitored_item(&session, &node, tx).await?;
+        if let Some(handle) = ticket {
+            let mi_id =
+                create_value_monitored_item(&session, handle.sub_id, &node, handle.client_handle)
+                    .await?;
+            self.record_monitored_item(handle.sub_id, node.clone(), mi_id)
+                .await;
+        }
+        Ok(read_display_name(&session, &node)
+            .await
+            .unwrap_or_else(|_| node.to_string()))
+    }
 
+    async fn reserve_monitored_item(
+        &self,
+        session: &Arc<Session>,
+        node: &NodeId,
+        tx: mpsc::UnboundedSender<UiUpdate>,
+    ) -> Result<Option<ItemTicket>> {
+        let mut guard = self.state.lock().await;
+        let State::Connected(connected) = &mut *guard else {
+            return Err(anyhow!("not connected"));
+        };
         if connected.sub.is_none() {
-            let session_for_cb = session.clone();
-            let tx_for_cb = tx.clone();
-            let callback = DataChangeCallback::new(move |dv, item| {
-                let node = item.item_to_monitor().node_id.clone();
-                let (value, status, timestamp) = format_data_change(&session_for_cb, &dv);
-                let _ = tx_for_cb.send(UiUpdate::DataChange {
-                    node,
-                    value,
-                    status,
-                    timestamp,
-                });
-            });
-            let sub_id = session
-                .create_subscription(Duration::from_millis(500), 1200, 100, 0, 0, true, callback)
-                .await
-                .map_err(|s| anyhow!("create_subscription failed: {s}"))?;
+            let sub_id = create_data_change_subscription(session, tx).await?;
             connected.sub = Some(SubState {
                 sub_id,
                 items: HashMap::new(),
                 next_handle: 1,
             });
         }
-
         let sub = connected.sub.as_mut().unwrap();
-        if sub.items.contains_key(&node) {
-            drop(guard);
-            let name = read_display_name(&session, &node)
-                .await
-                .unwrap_or_else(|_| node.to_string());
-            return Ok(name);
+        if sub.items.contains_key(node) {
+            return Ok(None);
         }
-        let handle = sub.next_handle;
+        let client_handle = sub.next_handle;
         sub.next_handle = sub.next_handle.wrapping_add(1).max(1);
-        let sub_id = sub.sub_id;
+        Ok(Some(ItemTicket {
+            sub_id: sub.sub_id,
+            client_handle,
+        }))
+    }
 
-        let request = MonitoredItemCreateRequest {
-            item_to_monitor: ReadValueId {
-                node_id: node.clone(),
-                attribute_id: AttributeId::Value as u32,
-                ..Default::default()
-            },
-            monitoring_mode: MonitoringMode::Reporting,
-            requested_parameters: MonitoringParameters {
-                client_handle: handle,
-                sampling_interval: 0.0,
-                queue_size: 10,
-                discard_oldest: true,
-                ..Default::default()
-            },
-        };
-
-        let results = session
-            .create_monitored_items(sub_id, TimestampsToReturn::Both, vec![request])
-            .await
-            .map_err(|s| anyhow!("create_monitored_items failed: {s}"))?;
-        let created = results
-            .into_iter()
-            .next()
-            .ok_or_else(|| anyhow!("empty create_monitored_items result"))?;
-        let mi_status = created.result.status_code;
-        if !mi_status.is_good() {
-            return Err(anyhow!("monitored item rejected: {mi_status}"));
+    async fn record_monitored_item(&self, sub_id: u32, node: NodeId, mi_id: u32) {
+        let mut guard = self.state.lock().await;
+        if let State::Connected(Connected { sub: Some(sub), .. }) = &mut *guard
+            && sub.sub_id == sub_id
+        {
+            sub.items.insert(node, mi_id);
         }
-        let mi_id = created.result.monitored_item_id;
-        sub.items.insert(node.clone(), mi_id);
-        drop(guard);
-
-        let name = read_display_name(&session, &node)
-            .await
-            .unwrap_or_else(|_| node.to_string());
-        Ok(name)
     }
 
     pub async fn unsubscribe(&self, node: &NodeId) -> Result<()> {
-        let mut guard = self.state.lock().await;
-        let connected = match &mut *guard {
-            State::Connected(c) => c,
-            State::Disconnected => return Err(anyhow!("not connected")),
+        let (session, sub_id, mi_id, delete_subscription) = {
+            let mut guard = self.state.lock().await;
+            let State::Connected(connected) = &mut *guard else {
+                return Err(anyhow!("not connected"));
+            };
+            let Some(sub) = connected.sub.as_mut() else {
+                return Err(anyhow!("no active subscription"));
+            };
+            let Some(mi_id) = sub.items.remove(node) else {
+                return Err(anyhow!("node {node} is not subscribed"));
+            };
+            let sub_id = sub.sub_id;
+            let last_item = sub.items.is_empty();
+            if last_item {
+                connected.sub = None;
+            }
+            (connected.session.clone(), sub_id, mi_id, last_item)
         };
-        let session = connected.session.clone();
-        let Some(sub) = connected.sub.as_mut() else {
-            return Err(anyhow!("no active subscription"));
-        };
-        let Some(mi_id) = sub.items.remove(node) else {
-            return Err(anyhow!("node {node} is not subscribed"));
-        };
-        let sub_id = sub.sub_id;
-        let items_empty = sub.items.is_empty();
 
         session
             .delete_monitored_items(sub_id, &[mi_id])
             .await
             .map_err(|s| anyhow!("delete_monitored_items failed: {s}"))?;
-
-        if items_empty {
-            connected.sub = None;
+        if delete_subscription {
             session
                 .delete_subscription(sub_id)
                 .await
@@ -697,6 +676,63 @@ impl UaClient {
         }
         Ok(rows)
     }
+}
+
+async fn create_data_change_subscription(
+    session: &Arc<Session>,
+    tx: mpsc::UnboundedSender<UiUpdate>,
+) -> Result<u32> {
+    let session_for_cb = session.clone();
+    let callback = DataChangeCallback::new(move |dv, item| {
+        let node = item.item_to_monitor().node_id.clone();
+        let (value, status, timestamp) = format_data_change(&session_for_cb, &dv);
+        let _ = tx.send(UiUpdate::DataChange {
+            node,
+            value,
+            status,
+            timestamp,
+        });
+    });
+    session
+        .create_subscription(Duration::from_millis(500), 1200, 100, 0, 0, true, callback)
+        .await
+        .map_err(|s| anyhow!("create_subscription failed: {s}"))
+}
+
+async fn create_value_monitored_item(
+    session: &Session,
+    sub_id: u32,
+    node: &NodeId,
+    client_handle: u32,
+) -> Result<u32> {
+    let request = MonitoredItemCreateRequest {
+        item_to_monitor: ReadValueId {
+            node_id: node.clone(),
+            attribute_id: AttributeId::Value as u32,
+            ..Default::default()
+        },
+        monitoring_mode: MonitoringMode::Reporting,
+        requested_parameters: MonitoringParameters {
+            client_handle,
+            sampling_interval: 0.0,
+            queue_size: 10,
+            discard_oldest: true,
+            ..Default::default()
+        },
+    };
+    let results = session
+        .create_monitored_items(sub_id, TimestampsToReturn::Both, vec![request])
+        .await
+        .map_err(|s| anyhow!("create_monitored_items failed: {s}"))?;
+    let created = results
+        .into_iter()
+        .next()
+        .ok_or_else(|| anyhow!("empty create_monitored_items result"))?;
+    let status = created.result.status_code;
+    if !status.is_good() {
+        return Err(anyhow!("monitored item rejected: {status}"));
+    }
+    Ok(created.result.monitored_item_id)
 }
 
 async fn read_node_class(session: &Session, node_id: &NodeId) -> Result<NodeClass> {

@@ -38,8 +38,8 @@ cd async-opcua && cargo run -p async-opcua-simple-server
 ua-tui [--url <URL>] [--path <PATH>]
 ```
 
-- `--url opc.tcp://host:port` — auto-connect on startup.
-- `--path /Objects/Server/ServerStatus` — after connecting, navigate to this path. Segments may use `ns=N:Name` for non-default namespaces. Implies auto-connect. When combined with `--url`, overrides the URL's saved last-selected node.
+- `--url opc.tcp://host:port` — pre-fill the URL field; press Connect to connect.
+- `--path /Objects/Server/ServerStatus` — after connecting, navigate to this path instead of the URL's saved last-selected node. Segments may use `ns=N:Name` for non-default namespaces; reserved characters in browse names are `&`-escaped, exactly as the `p` key copies them.
 
 ### `ua-tui` keyboard reference
 

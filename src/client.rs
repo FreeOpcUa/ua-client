@@ -796,7 +796,7 @@ async fn argument_to_method_argument(session: &Session, a: Argument) -> MethodAr
 
 async fn data_type_label(session: &Session, data_type: &NodeId, value_rank: i32) -> String {
     let base = match builtin_data_type_label(data_type) {
-        Some(s) => s.to_string(),
+        Some(s) => s,
         None => read_display_name(session, data_type)
             .await
             .unwrap_or_else(|_| data_type.to_string()),
@@ -808,36 +808,19 @@ async fn data_type_label(session: &Session, data_type: &NodeId, value_rank: i32)
     }
 }
 
-fn builtin_data_type_label(id: &NodeId) -> Option<&'static str> {
-    if id.namespace != 0 {
-        return None;
+fn numeric_ns0(id: &NodeId) -> Option<u32> {
+    match (id.namespace, &id.identifier) {
+        (0, Identifier::Numeric(n)) => Some(*n),
+        _ => None,
     }
-    let Identifier::Numeric(n) = id.identifier else {
-        return None;
-    };
-    Some(match n {
-        x if x == DataTypeId::Boolean as u32 => "Boolean",
-        x if x == DataTypeId::SByte as u32 => "SByte",
-        x if x == DataTypeId::Byte as u32 => "Byte",
-        x if x == DataTypeId::Int16 as u32 => "Int16",
-        x if x == DataTypeId::UInt16 as u32 => "UInt16",
-        x if x == DataTypeId::Int32 as u32 => "Int32",
-        x if x == DataTypeId::UInt32 as u32 => "UInt32",
-        x if x == DataTypeId::Int64 as u32 => "Int64",
-        x if x == DataTypeId::UInt64 as u32 => "UInt64",
-        x if x == DataTypeId::Float as u32 => "Float",
-        x if x == DataTypeId::Double as u32 => "Double",
-        x if x == DataTypeId::String as u32 => "String",
-        x if x == DataTypeId::DateTime as u32 => "DateTime",
-        x if x == DataTypeId::Guid as u32 => "Guid",
-        x if x == DataTypeId::ByteString as u32 => "ByteString",
-        x if x == DataTypeId::NodeId as u32 => "NodeId",
-        x if x == DataTypeId::ExpandedNodeId as u32 => "ExpandedNodeId",
-        x if x == DataTypeId::StatusCode as u32 => "StatusCode",
-        x if x == DataTypeId::QualifiedName as u32 => "QualifiedName",
-        x if x == DataTypeId::LocalizedText as u32 => "LocalizedText",
-        _ => return None,
-    })
+}
+
+fn builtin_data_type(id: &NodeId) -> Option<DataTypeId> {
+    numeric_ns0(id).and_then(|n| DataTypeId::try_from(n).ok())
+}
+
+fn builtin_data_type_label(id: &NodeId) -> Option<String> {
+    builtin_data_type(id).map(|dt| format!("{dt:?}"))
 }
 
 async fn read_value_write_target(session: &Session, node: &NodeId) -> Result<WriteTarget> {
@@ -1005,27 +988,21 @@ enum ScalarType {
 }
 
 fn builtin_scalar_type(id: &NodeId) -> Option<ScalarType> {
-    if id.namespace != 0 {
-        return None;
-    }
-    let Identifier::Numeric(n) = id.identifier else {
-        return None;
-    };
-    Some(match n {
-        x if x == DataTypeId::Boolean as u32 => ScalarType::Boolean,
-        x if x == DataTypeId::SByte as u32 => ScalarType::SByte,
-        x if x == DataTypeId::Byte as u32 => ScalarType::Byte,
-        x if x == DataTypeId::Int16 as u32 => ScalarType::Int16,
-        x if x == DataTypeId::UInt16 as u32 => ScalarType::UInt16,
-        x if x == DataTypeId::Int32 as u32 => ScalarType::Int32,
-        x if x == DataTypeId::UInt32 as u32 => ScalarType::UInt32,
-        x if x == DataTypeId::Int64 as u32 => ScalarType::Int64,
-        x if x == DataTypeId::UInt64 as u32 => ScalarType::UInt64,
-        x if x == DataTypeId::Float as u32 => ScalarType::Float,
-        x if x == DataTypeId::Double as u32 => ScalarType::Double,
-        x if x == DataTypeId::String as u32 => ScalarType::String,
-        x if x == DataTypeId::NodeId as u32 => ScalarType::NodeId,
-        x if x == DataTypeId::Guid as u32 => ScalarType::Guid,
+    Some(match builtin_data_type(id)? {
+        DataTypeId::Boolean => ScalarType::Boolean,
+        DataTypeId::SByte => ScalarType::SByte,
+        DataTypeId::Byte => ScalarType::Byte,
+        DataTypeId::Int16 => ScalarType::Int16,
+        DataTypeId::UInt16 => ScalarType::UInt16,
+        DataTypeId::Int32 => ScalarType::Int32,
+        DataTypeId::UInt32 => ScalarType::UInt32,
+        DataTypeId::Int64 => ScalarType::Int64,
+        DataTypeId::UInt64 => ScalarType::UInt64,
+        DataTypeId::Float => ScalarType::Float,
+        DataTypeId::Double => ScalarType::Double,
+        DataTypeId::String => ScalarType::String,
+        DataTypeId::NodeId => ScalarType::NodeId,
+        DataTypeId::Guid => ScalarType::Guid,
         _ => return None,
     })
 }
@@ -1167,17 +1144,9 @@ fn escape_browse_name(s: &str) -> String {
 }
 
 fn is_excluded_tree_reference(ref_type: &NodeId) -> bool {
-    if ref_type.namespace != 0 {
-        return false;
-    }
-    let id = match &ref_type.identifier {
-        opcua::types::Identifier::Numeric(n) => *n,
-        _ => return false,
-    };
     matches!(
-        id,
-        x if x == ReferenceTypeId::HasEventSource as u32
-            || x == ReferenceTypeId::HasNotifier as u32
+        numeric_ns0(ref_type).and_then(|n| ReferenceTypeId::try_from(n).ok()),
+        Some(ReferenceTypeId::HasEventSource | ReferenceTypeId::HasNotifier)
     )
 }
 

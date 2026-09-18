@@ -66,10 +66,7 @@ impl Engine {
                     .cloned();
                 match saved {
                     Some(path) if !path.is_empty() => {
-                        tracing::info!(
-                            "restoring previous selection ({} ancestors)",
-                            path.len()
-                        );
+                        tracing::info!("restoring previous selection ({} ancestors)", path.len());
                         self.spawn_restore_selection(ctx, path);
                     }
                     _ => {
@@ -187,8 +184,7 @@ impl Engine {
                     }
                     Err(error) => {
                         tracing::error!("read method signature {node} failed: {error}");
-                        self.model.method_call =
-                            Some(MethodCallState::Failed { node, error });
+                        self.model.method_call = Some(MethodCallState::Failed { node, error });
                     }
                 }
             }
@@ -197,7 +193,9 @@ impl Engine {
                     return;
                 }
                 let Some(MethodCallState::Calling {
-                    node, signature, edited,
+                    node,
+                    signature,
+                    edited,
                 }) = self.model.method_call.take()
                 else {
                     return;
@@ -288,9 +286,7 @@ impl Engine {
                         });
                     }
                     Err(error) => {
-                        tracing::error!(
-                            "read write target {node} {attr_name} failed: {error}"
-                        );
+                        tracing::error!("read write target {node} {attr_name} failed: {error}");
                         self.model.attr_edit = Some(AttributeEditState::Failed {
                             node,
                             attr_name,
@@ -475,10 +471,9 @@ impl Engine {
                         ctx.set_clipboard(&text);
                         tracing::info!("copied value of {}", summary.node_id);
                     }
-                    None => tracing::warn!(
-                        "selected node {} has no Value attribute",
-                        summary.node_id
-                    ),
+                    None => {
+                        tracing::warn!("selected node {} has no Value attribute", summary.node_id)
+                    }
                 }
             }
             UiAction::ConfirmConnect => {
@@ -494,7 +489,12 @@ impl Engine {
                 self.model.method_call = None;
             }
             UiAction::MethodArgEdited { index, value } => match self.model.method_call.as_mut() {
-                Some(MethodCallState::Inputs { edited, call_error, field_errors, .. }) => {
+                Some(MethodCallState::Inputs {
+                    edited,
+                    call_error,
+                    field_errors,
+                    ..
+                }) => {
                     if let Some(slot) = edited.get_mut(index) {
                         *slot = value;
                         *call_error = None;
@@ -544,12 +544,7 @@ impl Engine {
         }
     }
 
-    fn open_attribute_edit<C: FrontendCtx>(
-        &mut self,
-        ctx: &C,
-        node: NodeId,
-        attr_name: String,
-    ) {
+    fn open_attribute_edit<C: FrontendCtx>(&mut self, ctx: &C, node: NodeId, attr_name: String) {
         self.model.attr_edit = Some(AttributeEditState::Loading {
             node: node.clone(),
             attr_name: attr_name.clone(),
@@ -592,12 +587,7 @@ impl Engine {
         self.spawn_write_attribute(ctx, node, attr_name, value);
     }
 
-    fn spawn_read_write_target<C: FrontendCtx>(
-        &self,
-        ctx: &C,
-        node: NodeId,
-        attr_name: String,
-    ) {
+    fn spawn_read_write_target<C: FrontendCtx>(&self, ctx: &C, node: NodeId, attr_name: String) {
         let client = self.client.clone();
         let tx = self.update_tx.clone();
         let ctx = ctx.clone();
@@ -647,10 +637,16 @@ impl Engine {
     fn confirm_method_call<C: FrontendCtx>(&mut self, ctx: &C) {
         let (node, signature, edited) = match self.model.method_call.as_ref() {
             Some(MethodCallState::Inputs {
-                node, signature, edited, ..
+                node,
+                signature,
+                edited,
+                ..
             })
             | Some(MethodCallState::Result {
-                node, signature, edited, ..
+                node,
+                signature,
+                edited,
+                ..
             }) => (node.clone(), signature.clone(), edited.clone()),
             _ => return,
         };
@@ -924,7 +920,10 @@ impl Engine {
         let tx = self.update_tx.clone();
         let ctx = ctx.clone();
         self.rt.spawn(async move {
-            let r = client.browse_children(&node).await.map_err(|e| e.to_string());
+            let r = client
+                .browse_children(&node)
+                .await
+                .map_err(|e| e.to_string());
             let _ = tx.send(UiUpdate::ChildrenLoaded {
                 parent: node,
                 children: r,

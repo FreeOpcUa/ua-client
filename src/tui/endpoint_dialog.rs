@@ -171,7 +171,9 @@ fn build(snap: InitialState) -> Dialog {
         .button("Refresh", |s| {
             dispatch_action(s, UiAction::ForceRefreshEndpoints)
         })
-        .button("Cancel", |s| dispatch_action(s, UiAction::CloseEndpointPicker))
+        .button("Cancel", |s| {
+            dispatch_action(s, UiAction::CloseEndpointPicker)
+        })
         .button("Connect", |s| dispatch_action(s, UiAction::ConfirmConnect))
 }
 

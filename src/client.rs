@@ -8,7 +8,8 @@ use anyhow::{Result, anyhow};
 use futures::StreamExt;
 use opcua::client::custom_types::DataTypeTreeBuilder;
 use opcua::client::{
-    ClientBuilder, DataChangeCallback, IdentityToken, Session, SessionConnectMode, SessionPollResult,
+    ClientBuilder, DataChangeCallback, IdentityToken, Session, SessionConnectMode,
+    SessionPollResult,
 };
 use opcua::crypto::SecurityPolicy;
 use opcua::types::custom::{DynamicStructure, DynamicTypeLoader};
@@ -18,8 +19,8 @@ use opcua::types::{
     CallMethodRequest, DataTypeId, DataValue, EndpointDescription, ExpandedNodeId, Guid,
     Identifier, LocalizedText, MessageSecurityMode, MonitoredItemCreateRequest, MonitoringMode,
     MonitoringParameters, NodeClass, NodeClassMask, NodeId, NumericRange, QualifiedName,
-    ReadValueId, ReferenceDescription, ReferenceTypeId, TimestampsToReturn,
-    TryFromVariant, TypeLoader, UAString, UserTokenType, Variant, VariantScalarTypeId, WriteValue,
+    ReadValueId, ReferenceDescription, ReferenceTypeId, TimestampsToReturn, TryFromVariant,
+    TypeLoader, UAString, UserTokenType, Variant, VariantScalarTypeId, WriteValue,
 };
 use tokio::sync::Mutex;
 use tokio::sync::mpsc;
@@ -409,7 +410,9 @@ impl UaClient {
         }
         attributes.sort_by(|a, b| {
             let rank = |n: &str| if n == "Value" { 0 } else { 1 };
-            rank(&a.name).cmp(&rank(&b.name)).then_with(|| a.name.cmp(&b.name))
+            rank(&a.name)
+                .cmp(&rank(&b.name))
+                .then_with(|| a.name.cmp(&b.name))
         });
 
         Ok(NodeSummary {
@@ -422,7 +425,9 @@ impl UaClient {
         let session = self.session().await?;
         let node_class = read_node_class(&session, method_node_id).await?;
         if node_class != NodeClass::Method {
-            return Err(anyhow!("node {method_node_id} is not a Method ({node_class:?})"));
+            return Err(anyhow!(
+                "node {method_node_id} is not a Method ({node_class:?})"
+            ));
         }
         let parent_object = read_inverse_parent(&session, method_node_id)
             .await?
@@ -431,7 +436,8 @@ impl UaClient {
             .await
             .unwrap_or_else(|_| method_node_id.to_string());
 
-        let (inputs_node, outputs_node) = find_argument_properties(&session, method_node_id).await?;
+        let (inputs_node, outputs_node) =
+            find_argument_properties(&session, method_node_id).await?;
         let inputs = match inputs_node {
             Some(n) => read_argument_list(&session, &n).await?,
             None => Vec::new(),
@@ -486,7 +492,13 @@ impl UaClient {
             .input_argument_results
             .unwrap_or_default()
             .into_iter()
-            .map(|s| if s.is_good() { None } else { Some(s.to_string()) })
+            .map(|s| {
+                if s.is_good() {
+                    None
+                } else {
+                    Some(s.to_string())
+                }
+            })
             .collect();
         Ok(MethodCallOutcome {
             status,
@@ -534,7 +546,9 @@ impl UaClient {
         let sub = connected.sub.as_mut().unwrap();
         if sub.items.contains_key(&node) {
             drop(guard);
-            let name = read_display_name(&session, &node).await.unwrap_or_else(|_| node.to_string());
+            let name = read_display_name(&session, &node)
+                .await
+                .unwrap_or_else(|_| node.to_string());
             return Ok(name);
         }
         let handle = sub.next_handle;
@@ -573,7 +587,9 @@ impl UaClient {
         sub.items.insert(node.clone(), mi_id);
         drop(guard);
 
-        let name = read_display_name(&session, &node).await.unwrap_or_else(|_| node.to_string());
+        let name = read_display_name(&session, &node)
+            .await
+            .unwrap_or_else(|_| node.to_string());
         Ok(name)
     }
 
@@ -608,11 +624,7 @@ impl UaClient {
         Ok(())
     }
 
-    pub async fn read_write_target(
-        &self,
-        node: &NodeId,
-        attr_name: &str,
-    ) -> Result<WriteTarget> {
+    pub async fn read_write_target(&self, node: &NodeId, attr_name: &str) -> Result<WriteTarget> {
         let session = self.session().await?;
         if attr_name == "Value" {
             return read_value_write_target(&session, node).await;
@@ -714,8 +726,9 @@ async fn read_node_class(session: &Session, node_id: &NodeId) -> Result<NodeClas
         .and_then(|v| v.value)
         .ok_or_else(|| anyhow!("NodeClass attribute missing for {node_id}"))?;
     match v {
-        Variant::Int32(i) => NodeClass::try_from(i)
-            .map_err(|_| anyhow!("invalid NodeClass {i} for {node_id}")),
+        Variant::Int32(i) => {
+            NodeClass::try_from(i).map_err(|_| anyhow!("invalid NodeClass {i} for {node_id}"))
+        }
         other => Err(anyhow!("unexpected NodeClass variant: {other:?}")),
     }
 }
@@ -753,10 +766,7 @@ async fn find_argument_properties(
         .browse(&[desc], 0, None)
         .await
         .map_err(|s| anyhow!("browse properties failed: {s}"))?;
-    let refs = results
-        .pop()
-        .and_then(|r| r.references)
-        .unwrap_or_default();
+    let refs = results.pop().and_then(|r| r.references).unwrap_or_default();
     let mut inputs = None;
     let mut outputs = None;
     for r in refs {
@@ -875,7 +885,10 @@ async fn read_value_write_target(session: &Session, node: &NodeId) -> Result<Wri
         None => String::new(),
     };
     Ok(WriteTarget {
-        spec: AttrSpec::Value { data_type, value_rank },
+        spec: AttrSpec::Value {
+            data_type,
+            value_rank,
+        },
         type_label,
         current_value,
     })
@@ -934,7 +947,10 @@ fn format_attribute_current(session: &Session, spec: &AttrSpec, value: Option<&V
 pub fn parse_attribute_value(spec: &AttrSpec, input: &str) -> Result<Variant, String> {
     let s = input.trim();
     match spec {
-        AttrSpec::Value { data_type, value_rank } => parse_variant(input, data_type, *value_rank),
+        AttrSpec::Value {
+            data_type,
+            value_rank,
+        } => parse_variant(input, data_type, *value_rank),
         AttrSpec::LocalizedText => Ok(Variant::LocalizedText(Box::new(LocalizedText::from(s)))),
         AttrSpec::QualifiedName => Ok(Variant::QualifiedName(Box::new(parse_qualified_name(s)))),
         AttrSpec::Boolean => s
@@ -1057,7 +1073,8 @@ fn parse_scalar(s: &str, t: ScalarType) -> Result<Variant, String> {
     }
     Ok(match t {
         ScalarType::Boolean => Variant::Boolean(
-            s.parse::<bool>().map_err(|e| format!("invalid Boolean: {e}"))?,
+            s.parse::<bool>()
+                .map_err(|e| format!("invalid Boolean: {e}"))?,
         ),
         ScalarType::SByte => {
             Variant::SByte(s.parse::<i8>().map_err(|e| format!("invalid SByte: {e}"))?)
@@ -1065,29 +1082,37 @@ fn parse_scalar(s: &str, t: ScalarType) -> Result<Variant, String> {
         ScalarType::Byte => {
             Variant::Byte(s.parse::<u8>().map_err(|e| format!("invalid Byte: {e}"))?)
         }
-        ScalarType::Int16 => {
-            Variant::Int16(s.parse::<i16>().map_err(|e| format!("invalid Int16: {e}"))?)
-        }
+        ScalarType::Int16 => Variant::Int16(
+            s.parse::<i16>()
+                .map_err(|e| format!("invalid Int16: {e}"))?,
+        ),
         ScalarType::UInt16 => Variant::UInt16(
-            s.parse::<u16>().map_err(|e| format!("invalid UInt16: {e}"))?,
+            s.parse::<u16>()
+                .map_err(|e| format!("invalid UInt16: {e}"))?,
         ),
-        ScalarType::Int32 => {
-            Variant::Int32(s.parse::<i32>().map_err(|e| format!("invalid Int32: {e}"))?)
-        }
+        ScalarType::Int32 => Variant::Int32(
+            s.parse::<i32>()
+                .map_err(|e| format!("invalid Int32: {e}"))?,
+        ),
         ScalarType::UInt32 => Variant::UInt32(
-            s.parse::<u32>().map_err(|e| format!("invalid UInt32: {e}"))?,
+            s.parse::<u32>()
+                .map_err(|e| format!("invalid UInt32: {e}"))?,
         ),
-        ScalarType::Int64 => {
-            Variant::Int64(s.parse::<i64>().map_err(|e| format!("invalid Int64: {e}"))?)
-        }
+        ScalarType::Int64 => Variant::Int64(
+            s.parse::<i64>()
+                .map_err(|e| format!("invalid Int64: {e}"))?,
+        ),
         ScalarType::UInt64 => Variant::UInt64(
-            s.parse::<u64>().map_err(|e| format!("invalid UInt64: {e}"))?,
+            s.parse::<u64>()
+                .map_err(|e| format!("invalid UInt64: {e}"))?,
         ),
-        ScalarType::Float => {
-            Variant::Float(s.parse::<f32>().map_err(|e| format!("invalid Float: {e}"))?)
-        }
+        ScalarType::Float => Variant::Float(
+            s.parse::<f32>()
+                .map_err(|e| format!("invalid Float: {e}"))?,
+        ),
         ScalarType::Double => Variant::Double(
-            s.parse::<f64>().map_err(|e| format!("invalid Double: {e}"))?,
+            s.parse::<f64>()
+                .map_err(|e| format!("invalid Double: {e}"))?,
         ),
         ScalarType::String => unreachable!(),
         ScalarType::NodeId => Variant::NodeId(Box::new(

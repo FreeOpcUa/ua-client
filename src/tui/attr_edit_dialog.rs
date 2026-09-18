@@ -90,16 +90,25 @@ fn rebuild_dialog(siv: &mut Cursive, state: &AttributeEditState) {
             AttributeEditState::Loading { .. }
             | AttributeEditState::Failed { .. }
             | AttributeEditState::Writing { .. } => {
-                d.add_button("Close", |s| dispatch_action(s, UiAction::CloseAttributeEdit));
+                d.add_button("Close", |s| {
+                    dispatch_action(s, UiAction::CloseAttributeEdit)
+                });
             }
             AttributeEditState::Inputs { .. } => {
-                d.add_button("Write", |s| dispatch_action(s, UiAction::ConfirmAttributeEdit));
-                d.add_button("Cancel", |s| dispatch_action(s, UiAction::CloseAttributeEdit));
+                d.add_button("Write", |s| {
+                    dispatch_action(s, UiAction::ConfirmAttributeEdit)
+                });
+                d.add_button("Cancel", |s| {
+                    dispatch_action(s, UiAction::CloseAttributeEdit)
+                });
             }
         }
     });
 
-    let layout = build_body(state).min_size((60, 6)).max_size((100, 18)).scrollable();
+    let layout = build_body(state)
+        .min_size((60, 6))
+        .max_size((100, 18))
+        .scrollable();
     siv.call_on_name(ID_DIALOG, |d: &mut Dialog| {
         d.set_content(layout);
     });
@@ -111,9 +120,9 @@ fn rebuild_dialog(siv: &mut Cursive, state: &AttributeEditState) {
 
 fn build_body(state: &AttributeEditState) -> LinearLayout {
     match state {
-        AttributeEditState::Loading { node, .. } => single_text(&format!(
-            "Reading attribute on {node}…"
-        )),
+        AttributeEditState::Loading { node, .. } => {
+            single_text(&format!("Reading attribute on {node}…"))
+        }
         AttributeEditState::Failed { error, .. } => single_text(&format!("Error: {error}")),
         AttributeEditState::Inputs {
             attr_name,
@@ -163,12 +172,10 @@ fn build_inputs_body(
         .min_width(40);
     layout.add_child(edit);
 
-    layout.add_child(
-        TextView::new(field_error.unwrap_or("").to_string()).with_name(ID_FIELD_ERROR),
-    );
-    layout.add_child(
-        TextView::new(write_error.unwrap_or("").to_string()).with_name(ID_WRITE_ERROR),
-    );
+    layout
+        .add_child(TextView::new(field_error.unwrap_or("").to_string()).with_name(ID_FIELD_ERROR));
+    layout
+        .add_child(TextView::new(write_error.unwrap_or("").to_string()).with_name(ID_WRITE_ERROR));
     layout
 }
 

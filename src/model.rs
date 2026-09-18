@@ -247,7 +247,11 @@ impl AppModel {
     }
 
     pub fn apply_saved_connection_prefs(&mut self) {
-        let Some(prefs) = self.last_connection_selections.get(&self.endpoint_url).cloned() else {
+        let Some(prefs) = self
+            .last_connection_selections
+            .get(&self.endpoint_url)
+            .cloned()
+        else {
             return;
         };
         self.auth_mode = prefs.auth_mode;

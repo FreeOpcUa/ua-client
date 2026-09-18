@@ -2,8 +2,8 @@ use opcua::types::NodeId;
 
 use crate::model::DetailTab;
 use crate::types::{
-    AuthMode, EndpointInfo, LogLine, MethodCallOutcome, MethodSignature, NodeSummary,
-    ReferenceRow, SecurityMode, TreeChild, WriteTarget,
+    AuthMode, EndpointInfo, LogLine, MethodCallOutcome, MethodSignature, NodeSummary, ReferenceRow,
+    SecurityMode, TreeChild, WriteTarget,
 };
 
 #[derive(Debug, Clone)]

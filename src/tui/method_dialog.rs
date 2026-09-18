@@ -74,7 +74,12 @@ pub fn refresh(siv: &mut Cursive) {
         if let Some(st) = siv.user_data::<TuiState>() {
             st.method_dialog_phase = Some(new_phase);
         }
-    } else if let MethodCallState::Inputs { field_errors, call_error, .. } = &state {
+    } else if let MethodCallState::Inputs {
+        field_errors,
+        call_error,
+        ..
+    } = &state
+    {
         update_input_errors(siv, field_errors, call_error.as_deref());
     }
 }
@@ -92,20 +97,27 @@ fn rebuild_dialog(siv: &mut Cursive, state: &MethodCallState) {
                 d.add_button("Close", |s| dispatch_action(s, UiAction::CloseMethodCall));
             }
             MethodCallState::Inputs { .. } => {
-                d.add_button("Call", |s| dispatch_action(s, UiAction::CallMethodConfirmed));
+                d.add_button("Call", |s| {
+                    dispatch_action(s, UiAction::CallMethodConfirmed)
+                });
                 d.add_button("Close", |s| dispatch_action(s, UiAction::CloseMethodCall));
             }
             MethodCallState::Calling { .. } => {
                 d.add_button("Close", |s| dispatch_action(s, UiAction::CloseMethodCall));
             }
             MethodCallState::Result { .. } => {
-                d.add_button("Call again", |s| dispatch_action(s, UiAction::CallMethodConfirmed));
+                d.add_button("Call again", |s| {
+                    dispatch_action(s, UiAction::CallMethodConfirmed)
+                });
                 d.add_button("Close", |s| dispatch_action(s, UiAction::CloseMethodCall));
             }
         }
     });
 
-    let layout = build_body(state).min_size((60, 8)).max_size((100, 24)).scrollable();
+    let layout = build_body(state)
+        .min_size((60, 8))
+        .max_size((100, 24))
+        .scrollable();
     siv.call_on_name(ID_METHOD_DIALOG, |d: &mut Dialog| {
         d.set_content(layout);
     });
@@ -150,8 +162,7 @@ fn build_body(state: &MethodCallState) -> LinearLayout {
 }
 
 fn single_text(text: &str) -> LinearLayout {
-    LinearLayout::new(Orientation::Vertical)
-        .child(TextView::new(text.to_string()))
+    LinearLayout::new(Orientation::Vertical).child(TextView::new(text.to_string()))
 }
 
 fn build_inputs_body(
@@ -172,14 +183,13 @@ fn build_inputs_body(
     } else {
         layout.add_child(TextView::new("Inputs:"));
         for (i, arg) in signature.inputs.iter().enumerate() {
-            layout.add_child(input_row(i, arg, edited.get(i).map(String::as_str).unwrap_or("")));
-            let err_text = field_errors
-                .get(i)
-                .and_then(|e| e.as_deref())
-                .unwrap_or("");
-            layout.add_child(
-                TextView::new(err_text.to_string()).with_name(arg_error_id(i)),
-            );
+            layout.add_child(input_row(
+                i,
+                arg,
+                edited.get(i).map(String::as_str).unwrap_or(""),
+            ));
+            let err_text = field_errors.get(i).and_then(|e| e.as_deref()).unwrap_or("");
+            layout.add_child(TextView::new(err_text.to_string()).with_name(arg_error_id(i)));
             if !arg.description.is_empty() {
                 layout.add_child(TextView::new(format!("    {}", arg.description)));
             }
@@ -240,15 +250,17 @@ fn build_result_body(
     } else {
         layout.add_child(TextView::new("Inputs:"));
         for (i, arg) in signature.inputs.iter().enumerate() {
-            layout.add_child(input_row(i, arg, edited.get(i).map(String::as_str).unwrap_or("")));
+            layout.add_child(input_row(
+                i,
+                arg,
+                edited.get(i).map(String::as_str).unwrap_or(""),
+            ));
             let server_err = outcome
                 .input_arg_errors
                 .get(i)
                 .and_then(|e| e.as_deref())
                 .unwrap_or("");
-            layout.add_child(
-                TextView::new(server_err.to_string()).with_name(arg_error_id(i)),
-            );
+            layout.add_child(TextView::new(server_err.to_string()).with_name(arg_error_id(i)));
             if !arg.description.is_empty() {
                 layout.add_child(TextView::new(format!("    {}", arg.description)));
             }
@@ -277,9 +289,7 @@ fn build_result_body(
     }
 
     layout.add_child(DummyView.fixed_height(1));
-    layout.add_child(
-        TextView::new(String::new()).with_name(ID_METHOD_CALL_ERROR),
-    );
+    layout.add_child(TextView::new(String::new()).with_name(ID_METHOD_CALL_ERROR));
     layout
 }
 
@@ -328,4 +338,3 @@ fn arg_input_id(index: usize) -> String {
 fn arg_error_id(index: usize) -> String {
     format!("method_arg_err_{index}")
 }
-

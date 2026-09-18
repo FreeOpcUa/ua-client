@@ -337,16 +337,14 @@ impl Engine {
         self.model
             .attr_edit
             .as_ref()
-            .map(|s| s.node() == node && s.attr_name() == attr_name)
-            .unwrap_or(false)
+            .is_some_and(|s| s.node() == node && s.attr_name() == attr_name)
     }
 
     fn method_call_targets(&self, node: &NodeId) -> bool {
         self.model
             .method_call
             .as_ref()
-            .map(|s| s.node() == node)
-            .unwrap_or(false)
+            .is_some_and(|s| s.node() == node)
     }
 
     pub fn dispatch<C: FrontendCtx>(&mut self, ctx: &C, action: UiAction) {
@@ -370,12 +368,8 @@ impl Engine {
                     self.spawn_browse_references(ctx, node);
                 }
             }
-            UiAction::ConnectClicked => {
-                if self.model.selected_endpoint.is_none() {
-                    tracing::info!("no endpoint selected; opening picker");
-                    self.open_endpoint_picker(ctx);
-                } else {
-                    let ep = self.model.selected_endpoint.as_ref().unwrap();
+            UiAction::ConnectClicked => match self.model.selected_endpoint.as_ref() {
+                Some(ep) => {
                     tracing::info!(
                         "connecting with {} / {}",
                         ep.security_policy,
@@ -383,7 +377,11 @@ impl Engine {
                     );
                     self.spawn_connect(ctx);
                 }
-            }
+                None => {
+                    tracing::info!("no endpoint selected; opening picker");
+                    self.open_endpoint_picker(ctx);
+                }
+            },
             UiAction::DisconnectClicked => self.spawn_disconnect(ctx),
             UiAction::NodeToggleExpand(n) => self.toggle_expand(ctx, n),
             UiAction::NodeSelected(n) => self.select_node(ctx, n),

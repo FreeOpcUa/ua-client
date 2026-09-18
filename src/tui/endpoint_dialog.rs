@@ -22,6 +22,11 @@ const ID_AUTH_CERT_PATH: &str = "dlg_auth_cert_path";
 const ID_AUTH_KEY_PATH: &str = "dlg_auth_key_path";
 const ID_STATUS: &str = "dlg_status";
 const ID_UNREACHABLE: &str = "dlg_unreachable";
+const ID_PICKER: &str = "dlg_picker";
+
+const BTN_REFRESH: usize = 0;
+const BTN_CANCEL: usize = 1;
+const BTN_CONNECT: usize = 2;
 
 pub fn show(siv: &mut Cursive) {
     let snap = match siv.user_data::<TuiState>() {
@@ -29,13 +34,14 @@ pub fn show(siv: &mut Cursive) {
         None => return,
     };
     let mut dialog = build(snap);
-    let _ = dialog.set_focus(DialogFocus::Button(2));
-    let wrapped = OnEventView::new(dialog).on_pre_event(Key::Esc, |s| {
+    let _ = dialog.set_focus(DialogFocus::Button(BTN_CANCEL));
+    let wrapped = OnEventView::new(dialog.with_name(ID_PICKER)).on_pre_event(Key::Esc, |s| {
         dispatch_action(s, UiAction::CloseEndpointPicker);
     });
     siv.add_layer(wrapped);
     if let Some(st) = siv.user_data::<TuiState>() {
         st.dialog_open = true;
+        st.picker_loading = true;
     }
     refresh(siv);
 }
@@ -76,12 +82,29 @@ pub fn close_unreachable(siv: &mut Cursive) {
 pub fn refresh_unreachable(_siv: &mut Cursive) {}
 
 pub fn refresh(siv: &mut Cursive) {
-    let Some(snap) = siv
-        .user_data::<TuiState>()
-        .map(|st| ListSnap::from(&st.engine.model))
-    else {
+    let Some((snap, was_loading)) = siv.user_data::<TuiState>().map(|st| {
+        let was_loading =
+            std::mem::replace(&mut st.picker_loading, st.engine.model.endpoints_loading);
+        (ListSnap::from(&st.engine.model), was_loading)
+    }) else {
         return;
     };
+    let connect_enabled = !snap.loading && snap.selected.is_some();
+    siv.call_on_name(ID_PICKER, |d: &mut Dialog| {
+        for (i, button) in d.buttons_mut().enumerate() {
+            match i {
+                BTN_REFRESH => button.set_enabled(!snap.loading),
+                BTN_CONNECT => button.set_enabled(connect_enabled),
+                _ => {}
+            }
+        }
+        if !connect_enabled && d.focus() == DialogFocus::Button(BTN_CONNECT) {
+            let _ = d.set_focus(DialogFocus::Button(BTN_CANCEL));
+        }
+        if was_loading && connect_enabled {
+            let _ = d.set_focus(DialogFocus::Button(BTN_CONNECT));
+        }
+    });
     siv.call_on_name(ID_STATUS, |v: &mut TextView| {
         v.set_content(snap.status_text.clone());
     });
@@ -126,6 +149,7 @@ struct ListSnap {
     status_text: String,
     endpoints: Vec<EndpointInfo>,
     selected: Option<EndpointInfo>,
+    loading: bool,
 }
 
 impl ListSnap {
@@ -175,6 +199,7 @@ impl ListSnap {
             status_text,
             endpoints,
             selected: model.selected_endpoint.clone(),
+            loading: model.endpoints_loading,
         }
     }
 }

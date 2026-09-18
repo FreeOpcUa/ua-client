@@ -493,7 +493,9 @@ impl Engine {
                 }
             }
             UiAction::ConfirmConnect => {
-                if self.model.selected_endpoint.is_some() {
+                if self.model.endpoints_loading {
+                    tracing::warn!("endpoint discovery still running; wait before connecting");
+                } else if self.model.selected_endpoint.is_some() {
                     self.model.endpoints_dialog_open = false;
                     self.spawn_connect(ctx);
                 } else {

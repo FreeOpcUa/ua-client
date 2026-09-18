@@ -1351,7 +1351,7 @@ fn build_identity_token(auth: &AuthSpec) -> Result<IdentityToken> {
 const APPLICATION_NAME: &str = "Rust OPC UA Client from FreeOpcUa";
 const APPLICATION_URI: &str = "urn:FreeOpcUa:ua-client";
 const INITIAL_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const SESSION_RETRY_FOREVER: i32 = -1;
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 

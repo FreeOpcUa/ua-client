@@ -16,11 +16,12 @@ use opcua::types::custom::{DynamicStructure, DynamicTypeLoader};
 use opcua::types::json::{JsonEncodable, JsonStreamWriter, JsonWriter};
 use opcua::types::{
     Argument, Array, AttributeId, BrowseDescription, BrowseDescriptionResultMask, BrowseDirection,
-    CallMethodRequest, DataTypeId, DataValue, EndpointDescription, ExpandedNodeId, Guid,
-    Identifier, LocalizedText, MessageSecurityMode, MonitoredItemCreateRequest, MonitoringMode,
-    MonitoringParameters, NodeClass, NodeClassMask, NodeId, NumericRange, QualifiedName,
-    ReadValueId, ReferenceDescription, ReferenceTypeId, TimestampsToReturn, TryFromVariant,
-    TypeLoader, UAString, UserTokenType, Variant, VariantScalarTypeId, WriteValue,
+    BrowseResult, ByteString, CallMethodRequest, DataTypeId, DataValue, EndpointDescription,
+    ExpandedNodeId, Guid, Identifier, LocalizedText, MessageSecurityMode,
+    MonitoredItemCreateRequest, MonitoringMode, MonitoringParameters, NodeClass, NodeClassMask,
+    NodeId, NumericRange, QualifiedName, ReadValueId, ReferenceDescription, ReferenceTypeId,
+    TimestampsToReturn, TryFromVariant, TypeLoader, UAString, UserTokenType, Variant,
+    VariantScalarTypeId, WriteValue,
 };
 use tokio::sync::Mutex;
 use tokio::sync::mpsc;
@@ -337,14 +338,7 @@ impl UaClient {
     pub async fn browse_children(&self, node_id: &NodeId) -> Result<Vec<TreeChild>> {
         let session = self.session().await?;
         let desc = browse_hierarchical(node_id.clone());
-        let mut results = session
-            .browse(&[desc], 0, None)
-            .await
-            .map_err(|s| anyhow!("browse failed: {s}"))?;
-        let result = results
-            .pop()
-            .ok_or_else(|| anyhow!("empty browse result"))?;
-        let refs = result.references.unwrap_or_default();
+        let refs = browse_all(&session, desc).await?;
 
         let mut seen: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
         let mut children: Vec<TreeChild> = Vec::with_capacity(refs.len());
@@ -697,14 +691,7 @@ impl UaClient {
             node_class_mask: NodeClassMask::all().bits(),
             result_mask: BrowseDescriptionResultMask::all().bits(),
         };
-        let mut results = session
-            .browse(&[desc], 0, None)
-            .await
-            .map_err(|s| anyhow!("browse failed: {s}"))?;
-        let result = results
-            .pop()
-            .ok_or_else(|| anyhow!("empty browse result"))?;
-        let refs = result.references.unwrap_or_default();
+        let refs = browse_all(&session, desc).await?;
 
         let mut rows = Vec::with_capacity(refs.len());
         for r in refs {
@@ -1153,17 +1140,10 @@ async fn read_inverse_parent(session: &Session, node_id: &NodeId) -> Result<Opti
         node_class_mask: NodeClassMask::all().bits(),
         result_mask: BrowseDescriptionResultMask::all().bits(),
     };
-    let mut results = session
-        .browse(&[desc], 0, None)
-        .await
-        .map_err(|s| anyhow!("browse inverse failed: {s}"))?;
-    let parent = results
-        .pop()
-        .and_then(|r| r.references)
-        .and_then(|refs| {
-            refs.into_iter()
-                .find(|rd| !is_excluded_tree_reference(&rd.reference_type_id))
-        })
+    let parent = browse_all(session, desc)
+        .await?
+        .into_iter()
+        .find(|rd| !is_excluded_tree_reference(&rd.reference_type_id))
         .map(|r| r.node_id.node_id);
     Ok(parent)
 }
@@ -1267,20 +1247,56 @@ async fn has_children_batch(session: &Session, ids: &[NodeId]) -> Vec<bool> {
             result_mask: BrowseDescriptionResultMask::RESULT_MASK_REFERENCE_TYPE.bits(),
         })
         .collect();
-    match session.browse(&descs, 0, None).await {
-        Ok(results) => results
-            .into_iter()
-            .map(|r| {
-                r.references
-                    .map(|refs| {
-                        refs.iter()
-                            .any(|rd| !is_excluded_tree_reference(&rd.reference_type_id))
-                    })
-                    .unwrap_or(false)
-            })
-            .collect(),
-        Err(_) => vec![false; ids.len()],
+    let Ok(results) = session.browse(&descs, 0, None).await else {
+        return vec![false; ids.len()];
+    };
+    release_continuation_points(session, &results).await;
+    results
+        .into_iter()
+        .map(|r| {
+            r.references
+                .map(|refs| {
+                    refs.iter()
+                        .any(|rd| !is_excluded_tree_reference(&rd.reference_type_id))
+                })
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+async fn release_continuation_points(session: &Session, results: &[BrowseResult]) {
+    let pending: Vec<ByteString> = results
+        .iter()
+        .filter(|r| !r.continuation_point.is_null())
+        .map(|r| r.continuation_point.clone())
+        .collect();
+    if !pending.is_empty() {
+        let _ = session.browse_next(true, &pending).await;
     }
+}
+
+async fn browse_all(
+    session: &Session,
+    desc: BrowseDescription,
+) -> Result<Vec<ReferenceDescription>> {
+    let mut results = session
+        .browse(&[desc], 0, None)
+        .await
+        .map_err(|s| anyhow!("browse failed: {s}"))?;
+    let mut result = results
+        .pop()
+        .ok_or_else(|| anyhow!("empty browse result"))?;
+    let mut refs = result.references.take().unwrap_or_default();
+    while !result.continuation_point.is_null() {
+        let mut next = session
+            .browse_next(false, &[result.continuation_point.clone()])
+            .await
+            .map_err(|s| anyhow!("browse_next failed: {s}"))?;
+        let Some(mut page) = next.pop() else { break };
+        refs.extend(page.references.take().unwrap_or_default());
+        result = page;
+    }
+    Ok(refs)
 }
 
 fn expanded_to_local(eid: &ExpandedNodeId) -> NodeId {
@@ -1557,12 +1573,7 @@ async fn find_child_by_browse_name(
     target: &QualifiedName,
 ) -> Result<Option<NodeId>> {
     let desc = browse_hierarchical(parent.clone());
-    let mut results = session
-        .browse(&[desc], 0, None)
-        .await
-        .map_err(|s| anyhow!("browse failed: {s}"))?;
-    let refs = results.pop().and_then(|r| r.references).unwrap_or_default();
-    for r in refs {
+    for r in browse_all(session, desc).await? {
         if is_excluded_tree_reference(&r.reference_type_id) {
             continue;
         }

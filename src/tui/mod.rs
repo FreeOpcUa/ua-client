@@ -177,7 +177,8 @@ fn save_state(siv: &mut Cursive) {
         .map(|(url, prefs)| (url.clone(), prefs.into()))
         .collect();
     persist::save(&persist::SavedState {
-        endpoint_url: Some(st.engine.model.endpoint_url.clone()),
+        endpoint_url: Some(st.engine.model.endpoint_url.trim().to_string())
+            .filter(|u| !u.is_empty()),
         endpoint_history: st.engine.model.endpoint_history.clone(),
         last_selection_paths: paths,
         last_connection_selections: selections,

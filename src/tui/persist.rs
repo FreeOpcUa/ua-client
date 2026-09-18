@@ -85,13 +85,17 @@ pub fn save(state: &SavedState) {
         tracing::warn!("could not create {}: {e}", parent.display());
         return;
     }
-    match serde_json::to_vec_pretty(state) {
-        Ok(bytes) => {
-            if let Err(e) = std::fs::write(&path, bytes) {
-                tracing::warn!("could not write {}: {e}", path.display());
-            }
+    let bytes = match serde_json::to_vec_pretty(state) {
+        Ok(b) => b,
+        Err(e) => {
+            tracing::warn!("could not serialize tui state: {e}");
+            return;
         }
-        Err(e) => tracing::warn!("could not serialize tui state: {e}"),
+    };
+    let tmp = path.with_extension("json.tmp");
+    if let Err(e) = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &path)) {
+        tracing::warn!("could not write {}: {e}", path.display());
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 

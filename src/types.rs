@@ -63,6 +63,44 @@ impl ValueTree {
         write(self, &mut out);
         out
     }
+
+    pub fn format_multiline(&self) -> String {
+        use std::fmt::Write as _;
+        fn render(v: &ValueTree, indent: usize, out: &mut String) {
+            let pad = "  ".repeat(indent);
+            match v {
+                ValueTree::Null => {
+                    let _ = write!(out, "{pad}<null>");
+                }
+                ValueTree::Leaf(s) => {
+                    let _ = write!(out, "{pad}{s}");
+                }
+                ValueTree::Array(items) => {
+                    for (i, item) in items.iter().enumerate() {
+                        if i > 0 {
+                            out.push('\n');
+                        }
+                        let _ = write!(out, "{pad}[{i}]");
+                        out.push('\n');
+                        render(item, indent + 1, out);
+                    }
+                }
+                ValueTree::Object(fields) => {
+                    for (i, (k, val)) in fields.iter().enumerate() {
+                        if i > 0 {
+                            out.push('\n');
+                        }
+                        let _ = write!(out, "{pad}{k}:");
+                        out.push('\n');
+                        render(val, indent + 1, out);
+                    }
+                }
+            }
+        }
+        let mut out = String::new();
+        render(self, 0, &mut out);
+        out
+    }
 }
 
 #[derive(Debug, Clone)]

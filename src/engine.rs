@@ -8,7 +8,7 @@ use opcua::types::NodeId;
 use crate::client::{UaClient, parse_attribute_value, parse_variant};
 use crate::messages::{UiAction, UiUpdate};
 use crate::model::{AppModel, AttributeEditState, ConnectionState, DetailTab, MethodCallState};
-use crate::types::{AuthSpec, EndpointInfo, SubscriptionRow, ValueTree};
+use crate::types::{AuthSpec, EndpointInfo, SubscriptionRow};
 
 #[derive(Debug, Clone, Copy)]
 pub enum FilePickTarget {
@@ -464,7 +464,7 @@ impl Engine {
                 };
                 match summary.attributes.iter().find(|a| a.name == "Value") {
                     Some(attr) => {
-                        let text = render_value_for_clipboard(&attr.value);
+                        let text = attr.value.format_multiline();
                         ctx.set_clipboard(&text);
                         tracing::info!("copied value of {}", summary.node_id);
                     }
@@ -1008,44 +1008,6 @@ async fn expand_chain_and_select(
         }
     }
     let _ = tx.send(UiUpdate::RestoreSelection(target.clone()));
-}
-
-fn render_value_for_clipboard(value: &ValueTree) -> String {
-    use std::fmt::Write as _;
-    fn render(v: &ValueTree, indent: usize, out: &mut String) {
-        let pad = "  ".repeat(indent);
-        match v {
-            ValueTree::Null => {
-                let _ = write!(out, "{pad}<null>");
-            }
-            ValueTree::Leaf(s) => {
-                let _ = write!(out, "{pad}{s}");
-            }
-            ValueTree::Array(items) => {
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        out.push('\n');
-                    }
-                    let _ = write!(out, "{pad}[{i}]");
-                    out.push('\n');
-                    render(item, indent + 1, out);
-                }
-            }
-            ValueTree::Object(fields) => {
-                for (i, (k, val)) in fields.iter().enumerate() {
-                    if i > 0 {
-                        out.push('\n');
-                    }
-                    let _ = write!(out, "{pad}{k}:");
-                    out.push('\n');
-                    render(val, indent + 1, out);
-                }
-            }
-        }
-    }
-    let mut out = String::new();
-    render(value, 0, &mut out);
-    out
 }
 
 fn forward_logs(

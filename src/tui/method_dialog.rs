@@ -11,11 +11,10 @@ use crate::types::{MethodArgument, MethodCallOutcome, MethodSignature};
 use super::{TuiState, dispatch_action, remove_layer_with};
 
 const ID_METHOD_DIALOG: &str = "method_dialog";
-const ID_METHOD_BODY: &str = "method_dialog_body";
 const ID_METHOD_CALL_ERROR: &str = "method_call_error";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum MethodPhase {
+pub(super) enum MethodPhase {
     Loading,
     Failed,
     Inputs,
@@ -23,7 +22,7 @@ pub(crate) enum MethodPhase {
     Result,
 }
 
-pub(super) fn phase_of(state: &MethodCallState) -> MethodPhase {
+fn phase_of(state: &MethodCallState) -> MethodPhase {
     match state {
         MethodCallState::Loading { .. } => MethodPhase::Loading,
         MethodCallState::Failed { .. } => MethodPhase::Failed,
@@ -34,8 +33,7 @@ pub(super) fn phase_of(state: &MethodCallState) -> MethodPhase {
 }
 
 pub fn show(siv: &mut Cursive) {
-    let body = TextView::new("").with_name(ID_METHOD_BODY);
-    let dialog = Dialog::around(LinearLayout::new(Orientation::Vertical).child(body))
+    let dialog = Dialog::around(DummyView)
         .title("Call Method")
         .with_name(ID_METHOD_DIALOG);
     let wrapped = OnEventView::new(dialog).on_pre_event(Key::Esc, |s| {

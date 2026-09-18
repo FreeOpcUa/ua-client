@@ -15,7 +15,7 @@ const ID_FIELD_ERROR: &str = "attr_edit_field_error";
 const ID_WRITE_ERROR: &str = "attr_edit_write_error";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AttrEditPhase {
+pub(super) enum AttrEditPhase {
     Loading,
     Failed,
     Inputs,

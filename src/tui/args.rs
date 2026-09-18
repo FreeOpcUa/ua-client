@@ -1,14 +1,9 @@
 use clap::Parser;
 
-/// Terminal browser for OPC UA servers.
-///
-/// Note: server-certificate checks (time, hostname, application URI) are
-/// currently DISABLED by default — see the warning printed at startup.
 #[derive(Debug, Default, Parser)]
 #[command(
     name = "ua-tui",
     about = "Terminal browser for OPC UA servers",
-    long_about = None,
     after_help = KEY_HELP
 )]
 pub struct TuiArgs {

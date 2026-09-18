@@ -184,19 +184,19 @@ fn save_state(siv: &mut Cursive) {
     });
 }
 
-pub(super) struct TuiState {
-    pub(super) engine: Engine,
-    pub(super) ctx: CursiveCtx,
+struct TuiState {
+    engine: Engine,
+    ctx: CursiveCtx,
     pending_quit: bool,
     quit_scheduled: bool,
     last_connection: ConnectionState,
     last_applied_selection: Option<NodeId>,
     cli_path: Option<String>,
-    pub(super) dialog_open: bool,
-    pub(super) method_dialog_open: bool,
-    pub(super) method_dialog_phase: Option<method_dialog::MethodPhase>,
-    pub(super) attr_edit_dialog_open: bool,
-    pub(super) attr_edit_dialog_phase: Option<attr_edit_dialog::AttrEditPhase>,
+    dialog_open: bool,
+    method_dialog_open: bool,
+    method_dialog_phase: Option<method_dialog::MethodPhase>,
+    attr_edit_dialog_open: bool,
+    attr_edit_dialog_phase: Option<attr_edit_dialog::AttrEditPhase>,
     tree_width: usize,
     attrs_height: usize,
     subs_height: usize,
@@ -229,7 +229,7 @@ impl TuiState {
 }
 
 #[derive(Clone)]
-pub(super) struct CursiveCtx {
+struct CursiveCtx {
     cb_sink: CbSink,
     clipboard: std::sync::Arc<Mutex<Option<arboard::Clipboard>>>,
 }
@@ -275,9 +275,7 @@ impl FrontendCtx for CursiveCtx {
 
 fn make_theme() -> Theme {
     let mut theme = Theme::terminal_default();
-    use cursive::style::{
-        BaseColor, Color, ColorStyle, Effect, Effects, PaletteColor::*, PaletteStyle, Style,
-    };
+    use cursive::style::{PaletteColor::*, PaletteStyle};
     let palette = &mut theme.palette;
     palette[Highlight] = Color::Dark(BaseColor::Yellow);
     palette[HighlightInactive] = Color::Dark(BaseColor::Blue);
@@ -317,7 +315,7 @@ fn apply_and_refresh(siv: &mut Cursive, update: UiUpdate) {
     maybe_finish_quit(siv);
 }
 
-pub(super) fn dispatch_action(siv: &mut Cursive, action: UiAction) {
+fn dispatch_action(siv: &mut Cursive, action: UiAction) {
     siv.with_user_data(|st: &mut TuiState| {
         let ctx = st.ctx.clone();
         st.engine.dispatch(&ctx, action);
@@ -925,6 +923,13 @@ fn track_connection_change(siv: &mut Cursive) {
         return;
     }
     st.last_connection = current;
+    if current == ConnectionState::Connected
+        && let Some(path) = st.cli_path.take()
+    {
+        tracing::info!("navigating to --path {path}");
+        let ctx = st.ctx.clone();
+        st.engine.navigate_to_textual_path(&ctx, path);
+    }
     let target = match current {
         ConnectionState::Disconnected => ID_CONNECT_BTN,
         ConnectionState::Connecting
@@ -933,15 +938,6 @@ fn track_connection_change(siv: &mut Cursive) {
         ConnectionState::Connected => ID_TREE,
     };
     siv.focus_name(target).ok();
-
-    if current == ConnectionState::Connected {
-        let st = siv.user_data::<TuiState>().unwrap();
-        if let Some(path) = st.cli_path.take() {
-            tracing::info!("navigating to --path {path}");
-            let ctx = st.ctx.clone();
-            st.engine.navigate_to_textual_path(&ctx, path);
-        }
-    }
 }
 
 struct ModelSnapshot {

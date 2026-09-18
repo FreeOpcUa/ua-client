@@ -1048,3 +1048,58 @@ fn forward_logs(
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[derive(Clone)]
+    struct NoCtx;
+
+    impl FrontendCtx for NoCtx {
+        fn request_repaint(&self) {}
+        fn set_clipboard(&self, _text: &str) {}
+        fn pick_file(
+            &self,
+            _rt: &Runtime,
+            _update_tx: &mpsc::UnboundedSender<UiUpdate>,
+            _target: FilePickTarget,
+            _title: &str,
+            _default_dir: &str,
+        ) {
+        }
+    }
+
+    fn next_update(rx: &mut mpsc::UnboundedReceiver<UiUpdate>) -> UiUpdate {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Ok(u) = rx.try_recv() {
+                return u;
+            }
+            assert!(Instant::now() < deadline, "no update within 20s");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn connect_to_unreachable_server_closes_picker_and_reports_error() {
+        let rt = Runtime::new().unwrap();
+        let (_log_tx, log_rx) = mpsc::unbounded_channel();
+        let (mut engine, mut rx) = Engine::new(rt, log_rx);
+        engine.model.endpoint_url = "opc.tcp://127.0.0.1:1".to_string();
+
+        engine.dispatch(&NoCtx, UiAction::ConnectClicked);
+        assert!(engine.model.endpoints_dialog_open);
+        assert!(engine.model.endpoints_loading);
+
+        let update = next_update(&mut rx);
+        assert!(matches!(update, UiUpdate::EndpointsDiscovered { .. }));
+        engine.apply_update(&NoCtx, update);
+
+        assert!(!engine.model.endpoints_dialog_open);
+        assert!(!engine.model.endpoints_loading);
+        assert!(engine.model.discovered_endpoints.is_none());
+        assert!(engine.model.endpoints_error.is_some());
+    }
+}

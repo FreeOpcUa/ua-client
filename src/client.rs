@@ -97,7 +97,8 @@ impl UaClient {
             return Err(anyhow!("already connected"));
         }
 
-        let mut client = build_client(self.verify_certificate_metadata.load(Ordering::Relaxed))?;
+        let verify = self.verify_certificate_metadata.load(Ordering::Relaxed);
+        let mut client = build_client(verify, SESSION_RETRY_FOREVER)?;
 
         let (policy_uri, mode) = match endpoint {
             Some(ep) => (
@@ -121,10 +122,7 @@ impl UaClient {
         // client can't resolve — `connect_to_matching_endpoint` would obey the
         // server-reported URL and fail at TCP-resolve time. We always force the
         // transport URL back to whatever the user actually typed.
-        let descriptions = client
-            .get_server_endpoints_from_url(endpoint_url)
-            .await
-            .map_err(|e| anyhow!("get_server_endpoints failed: {e}"))?;
+        let descriptions = fetch_endpoints(verify, endpoint_url).await?;
         let mut matched = descriptions
             .into_iter()
             .find(|d| d.security_policy_uri.as_ref() == policy_uri && d.security_mode == mode)
@@ -298,12 +296,9 @@ impl UaClient {
     }
 
     pub async fn discover_endpoints(&self, endpoint_url: &str) -> Result<Vec<EndpointInfo>> {
-        let client = build_client(self.verify_certificate_metadata.load(Ordering::Relaxed))?;
-        let descriptions = client
-            .get_server_endpoints_from_url(endpoint_url)
-            .await
-            .map_err(|e| anyhow!("get_server_endpoints failed: {e}"))?;
-        Ok(descriptions
+        let verify = self.verify_certificate_metadata.load(Ordering::Relaxed);
+        Ok(fetch_endpoints(verify, endpoint_url)
+            .await?
             .into_iter()
             .map(endpoint_description_to_info)
             .collect())
@@ -1356,6 +1351,8 @@ fn build_identity_token(auth: &AuthSpec) -> Result<IdentityToken> {
 const APPLICATION_NAME: &str = "Rust OPC UA Client from FreeOpcUa";
 const APPLICATION_URI: &str = "urn:FreeOpcUa:ua-client";
 const INITIAL_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
+const SESSION_RETRY_FOREVER: i32 = -1;
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn warn_insecure_default() {
@@ -1364,7 +1361,30 @@ fn warn_insecure_default() {
     );
 }
 
-fn build_client(verify_cert_metadata: bool) -> Result<opcua::client::Client> {
+/// Discovery is a one-shot probe: the session client's endless reconnect
+/// policy would otherwise make `get_server_endpoints` retry forever against
+/// an unreachable address and never report the failure.
+async fn fetch_endpoints(
+    verify_cert_metadata: bool,
+    endpoint_url: &str,
+) -> Result<Vec<EndpointDescription>> {
+    let client = build_client(verify_cert_metadata, 0)?;
+    match tokio::time::timeout(
+        DISCOVERY_TIMEOUT,
+        client.get_server_endpoints_from_url(endpoint_url),
+    )
+    .await
+    {
+        Ok(Ok(descriptions)) => Ok(descriptions),
+        Ok(Err(e)) => Err(anyhow!("get_server_endpoints failed: {e}")),
+        Err(_) => Err(anyhow!(
+            "no response from {endpoint_url} within {}s",
+            DISCOVERY_TIMEOUT.as_secs()
+        )),
+    }
+}
+
+fn build_client(verify_cert_metadata: bool, retry_limit: i32) -> Result<opcua::client::Client> {
     ClientBuilder::new()
         .application_name(APPLICATION_NAME)
         .application_uri(APPLICATION_URI)
@@ -1372,7 +1392,7 @@ fn build_client(verify_cert_metadata: bool) -> Result<opcua::client::Client> {
         .trust_server_certs(true)
         .verify_server_certs(verify_cert_metadata)
         .create_sample_keypair(true)
-        .session_retry_limit(-1)
+        .session_retry_limit(retry_limit)
         .keep_alive_interval(Duration::from_secs(10))
         .max_failed_keep_alive_count(3)
         .recreate_subscriptions(false)
@@ -1699,6 +1719,15 @@ mod tests {
             assert_eq!(q.namespace_index, ns, "{seg}");
             assert_eq!(q.name.as_ref(), name, "{seg}");
         }
+    }
+
+    #[tokio::test]
+    async fn discovery_against_closed_port_fails_promptly() {
+        let client = UaClient::new();
+        let started = std::time::Instant::now();
+        let result = client.discover_endpoints("opc.tcp://127.0.0.1:1").await;
+        assert!(result.is_err());
+        assert!(started.elapsed() < DISCOVERY_TIMEOUT + Duration::from_secs(2));
     }
 
     #[test]

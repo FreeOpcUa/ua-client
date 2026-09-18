@@ -60,10 +60,11 @@ pub fn refresh(siv: &mut Cursive) {
         let preserved = v.selection().map(|arc| (*arc).clone());
         v.clear();
         for ep in &snap.endpoints {
-            v.add_item(format_endpoint(ep), ep.clone());
+            let chosen = snap.selected.as_ref().is_some_and(|c| endpoint_eq(c, ep));
+            v.add_item(format_endpoint(ep, chosen), ep.clone());
         }
-        if let Some(ref p) = preserved
-            && let Some(idx) = snap.endpoints.iter().position(|e| endpoint_eq(e, p))
+        if let Some(cursor) = preserved.as_ref().or(snap.selected.as_ref())
+            && let Some(idx) = snap.endpoints.iter().position(|e| endpoint_eq(e, cursor))
         {
             v.set_selection(idx);
         }
@@ -95,6 +96,7 @@ impl InitialState {
 struct ListSnap {
     status_text: String,
     endpoints: Vec<EndpointInfo>,
+    selected: Option<EndpointInfo>,
 }
 
 impl ListSnap {
@@ -143,6 +145,7 @@ impl ListSnap {
         Self {
             status_text,
             endpoints,
+            selected: model.selected_endpoint.clone(),
         }
     }
 }
@@ -290,9 +293,10 @@ fn update_auth_visibility(siv: &mut Cursive, mode: AuthMode) {
     });
 }
 
-fn format_endpoint(ep: &EndpointInfo) -> String {
+fn format_endpoint(ep: &EndpointInfo, chosen: bool) -> String {
     format!(
-        "{} L{} [{}]   {}",
+        "{} {} L{} [{}]   {}",
+        if chosen { "*" } else { " " },
         ep.security_policy,
         ep.security_level,
         token_label(ep),

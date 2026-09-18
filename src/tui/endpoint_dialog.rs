@@ -11,7 +11,7 @@ use crate::messages::UiAction;
 use crate::model::AppModel;
 use crate::types::{AuthMode, EndpointInfo, SecurityMode};
 
-use super::{TuiState, dispatch_action};
+use super::{TuiState, dispatch_action, remove_layer_with};
 
 const ID_ENDPOINTS: &str = "dlg_endpoints";
 const ID_AUTH_USER_ROW: &str = "dlg_auth_user_row";
@@ -40,7 +40,7 @@ pub fn show(siv: &mut Cursive) {
 }
 
 pub fn close(siv: &mut Cursive) {
-    siv.pop_layer();
+    remove_layer_with(siv, ID_ENDPOINTS);
     if let Some(st) = siv.user_data::<TuiState>() {
         st.dialog_open = false;
     }

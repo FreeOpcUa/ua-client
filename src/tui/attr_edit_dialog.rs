@@ -7,7 +7,7 @@ use cursive::views::{Dialog, DummyView, EditView, LinearLayout, OnEventView, Tex
 use crate::messages::UiAction;
 use crate::model::AttributeEditState;
 
-use super::{TuiState, dispatch_action};
+use super::{TuiState, dispatch_action, remove_layer_with};
 
 const ID_DIALOG: &str = "attr_edit_dialog";
 const ID_VALUE_INPUT: &str = "attr_edit_value";
@@ -47,7 +47,7 @@ pub fn show(siv: &mut Cursive) {
 }
 
 pub fn close(siv: &mut Cursive) {
-    siv.pop_layer();
+    remove_layer_with(siv, ID_DIALOG);
     if let Some(st) = siv.user_data::<TuiState>() {
         st.attr_edit_dialog_open = false;
         st.attr_edit_dialog_phase = None;

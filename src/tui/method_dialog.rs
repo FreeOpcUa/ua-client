@@ -8,7 +8,7 @@ use crate::messages::UiAction;
 use crate::model::MethodCallState;
 use crate::types::{MethodArgument, MethodCallOutcome, MethodSignature};
 
-use super::{TuiState, dispatch_action};
+use super::{TuiState, dispatch_action, remove_layer_with};
 
 const ID_METHOD_DIALOG: &str = "method_dialog";
 const ID_METHOD_BODY: &str = "method_dialog_body";
@@ -50,7 +50,7 @@ pub fn show(siv: &mut Cursive) {
 }
 
 pub fn close(siv: &mut Cursive) {
-    siv.pop_layer();
+    remove_layer_with(siv, ID_METHOD_DIALOG);
     if let Some(st) = siv.user_data::<TuiState>() {
         st.method_dialog_open = false;
         st.method_dialog_phase = None;

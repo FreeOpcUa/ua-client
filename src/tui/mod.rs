@@ -717,6 +717,13 @@ fn show_history_dropdown(siv: &mut Cursive) {
     push_dismissable(siv, dialog);
 }
 
+fn remove_layer_with(siv: &mut Cursive, name: &str) {
+    let screen = siv.screen_mut();
+    if let Some(pos) = screen.find_layer_from_name(name) {
+        screen.remove_layer(pos);
+    }
+}
+
 fn push_dismissable<V: cursive::view::View + 'static>(siv: &mut Cursive, view: V) {
     let wrapped = OnEventView::new(view).on_pre_event(Key::Esc, |s| {
         s.pop_layer();

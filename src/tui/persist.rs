@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model::ConnectionPrefs;
 use crate::types::{AuthMode, SecurityMode};
 
 #[derive(Default, Serialize, Deserialize, Clone)]
@@ -17,6 +18,30 @@ pub struct ConnectionSelection {
     pub cert_path: String,
     #[serde(default)]
     pub key_path: String,
+}
+
+impl From<&ConnectionPrefs> for ConnectionSelection {
+    fn from(p: &ConnectionPrefs) -> Self {
+        Self {
+            auth_mode: p.auth_mode,
+            security_mode: p.security_mode,
+            username: p.username.clone(),
+            cert_path: p.cert_path.clone(),
+            key_path: p.key_path.clone(),
+        }
+    }
+}
+
+impl From<ConnectionSelection> for ConnectionPrefs {
+    fn from(s: ConnectionSelection) -> Self {
+        Self {
+            auth_mode: s.auth_mode,
+            security_mode: s.security_mode,
+            username: s.username,
+            cert_path: s.cert_path,
+            key_path: s.key_path,
+        }
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]

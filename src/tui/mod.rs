@@ -32,7 +32,7 @@ use focus_gate::FocusGate;
 
 use crate::engine::{Engine, FilePickTarget, FrontendCtx};
 use crate::messages::{UiAction, UiUpdate};
-use crate::model::{AppModel, ConnectionPrefs, ConnectionState, DetailTab};
+use crate::model::{AppModel, ConnectionState, DetailTab};
 use crate::types::LogLevel;
 
 const ID_URL: &str = "url";
@@ -124,16 +124,7 @@ fn restore_connection_prefs(
     raw: std::collections::HashMap<String, persist::ConnectionSelection>,
 ) {
     for (url, sel) in raw {
-        model.last_connection_selections.insert(
-            url,
-            ConnectionPrefs {
-                auth_mode: sel.auth_mode,
-                security_mode: sel.security_mode,
-                username: sel.username,
-                cert_path: sel.cert_path,
-                key_path: sel.key_path,
-            },
-        );
+        model.last_connection_selections.insert(url, sel.into());
     }
 }
 
@@ -183,18 +174,7 @@ fn save_state(siv: &mut Cursive) {
         .model
         .last_connection_selections
         .iter()
-        .map(|(url, prefs)| {
-            (
-                url.clone(),
-                persist::ConnectionSelection {
-                    auth_mode: prefs.auth_mode,
-                    security_mode: prefs.security_mode,
-                    username: prefs.username.clone(),
-                    cert_path: prefs.cert_path.clone(),
-                    key_path: prefs.key_path.clone(),
-                },
-            )
-        })
+        .map(|(url, prefs)| (url.clone(), prefs.into()))
         .collect();
     persist::save(&persist::SavedState {
         endpoint_url: Some(st.engine.model.endpoint_url.clone()),

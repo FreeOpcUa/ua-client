@@ -746,6 +746,7 @@ impl Engine {
         self.model.selected = Some(node.clone());
         self.model.node_summary = None;
         self.model.references = None;
+        self.model.references_loading = false;
         self.spawn_node_summary(ctx, node.clone());
         if self.model.active_tab == DetailTab::References {
             self.spawn_browse_references(ctx, node.clone());

@@ -188,6 +188,7 @@ impl UaClient {
         )
         .await;
         if !matches!(connected, Ok(true)) {
+            let _ = tokio::time::timeout(DISCONNECT_TIMEOUT, session.disconnect()).await;
             handle.abort();
             return Err(anyhow!("failed to establish connection"));
         }
@@ -1355,6 +1356,7 @@ fn build_identity_token(auth: &AuthSpec) -> Result<IdentityToken> {
 const APPLICATION_NAME: &str = "Rust OPC UA Client from FreeOpcUa";
 const APPLICATION_URI: &str = "urn:FreeOpcUa:ua-client";
 const INITIAL_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn warn_insecure_default() {
     tracing::warn!(

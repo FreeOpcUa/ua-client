@@ -17,6 +17,7 @@ pub enum UiAction {
     RefreshClicked,
     OpenEndpointPicker,
     CloseEndpointPicker,
+    DismissEndpointError,
     ForceRefreshEndpoints,
     SelectEndpoint(EndpointInfo),
     ClearSelectedEndpoint,

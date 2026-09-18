@@ -174,7 +174,9 @@ impl Engine {
                         }
                         Err(e) => {
                             tracing::error!("endpoint discovery failed: {e}");
-                            self.model.discovered_endpoints = Some(Vec::new());
+                            self.model.endpoints_dialog_open = false;
+                            self.model.endpoints_error =
+                                Some(format!("No OPC UA server reachable at {url}\n\n{e}"));
                         }
                     }
                 }
@@ -418,6 +420,9 @@ impl Engine {
             }
             UiAction::CloseEndpointPicker => {
                 self.model.endpoints_dialog_open = false;
+            }
+            UiAction::DismissEndpointError => {
+                self.model.endpoints_error = None;
             }
             UiAction::ForceRefreshEndpoints => {
                 if !self.model.endpoints_loading {
@@ -863,6 +868,7 @@ impl Engine {
     fn spawn_discover_endpoints<C: FrontendCtx>(&mut self, ctx: &C) {
         self.model.endpoints_loading = true;
         self.model.discovered_endpoints = None;
+        self.model.endpoints_error = None;
         let client = self.client.clone();
         let tx = self.update_tx.clone();
         let url = self.model.endpoint_url.clone();

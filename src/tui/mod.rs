@@ -194,6 +194,7 @@ struct TuiState {
     last_applied_selection: Option<NodeId>,
     cli_path: Option<String>,
     dialog_open: bool,
+    unreachable_dialog_open: bool,
     method_dialog_open: bool,
     method_dialog_phase: Option<method_dialog::MethodPhase>,
     attr_edit_dialog_open: bool,
@@ -215,6 +216,7 @@ impl TuiState {
             last_connection: ConnectionState::Disconnected,
             last_applied_selection: None,
             dialog_open: false,
+            unreachable_dialog_open: false,
             method_dialog_open: false,
             method_dialog_phase: None,
             attr_edit_dialog_open: false,
@@ -369,6 +371,10 @@ fn sync_dialog(siv: &mut Cursive) {
         return;
     };
     let endpoints = (st.engine.model.endpoints_dialog_open, st.dialog_open);
+    let unreachable = (
+        st.engine.model.endpoints_error.is_some(),
+        st.unreachable_dialog_open,
+    );
     let method = (st.engine.model.method_call.is_some(), st.method_dialog_open);
     let attr_edit = (
         st.engine.model.attr_edit.is_some(),
@@ -380,6 +386,13 @@ fn sync_dialog(siv: &mut Cursive) {
         endpoint_dialog::show,
         endpoint_dialog::close,
         endpoint_dialog::refresh,
+    );
+    sync_one_dialog(
+        siv,
+        unreachable,
+        endpoint_dialog::show_unreachable,
+        endpoint_dialog::close_unreachable,
+        endpoint_dialog::refresh_unreachable,
     );
     sync_one_dialog(
         siv,

@@ -21,6 +21,7 @@ const ID_AUTH_PASSWORD: &str = "dlg_auth_password";
 const ID_AUTH_CERT_PATH: &str = "dlg_auth_cert_path";
 const ID_AUTH_KEY_PATH: &str = "dlg_auth_key_path";
 const ID_STATUS: &str = "dlg_status";
+const ID_UNREACHABLE: &str = "dlg_unreachable";
 
 pub fn show(siv: &mut Cursive) {
     let snap = match siv.user_data::<TuiState>() {
@@ -45,6 +46,34 @@ pub fn close(siv: &mut Cursive) {
         st.dialog_open = false;
     }
 }
+
+pub fn show_unreachable(siv: &mut Cursive) {
+    let Some(message) = siv
+        .user_data::<TuiState>()
+        .and_then(|st| st.engine.model.endpoints_error.clone())
+    else {
+        return;
+    };
+    let dialog = Dialog::around(TextView::new(message).with_name(ID_UNREACHABLE))
+        .title("Server unreachable")
+        .button("OK", |s| dispatch_action(s, UiAction::DismissEndpointError));
+    let wrapped = OnEventView::new(dialog).on_pre_event(Key::Esc, |s| {
+        dispatch_action(s, UiAction::DismissEndpointError);
+    });
+    siv.add_layer(wrapped);
+    if let Some(st) = siv.user_data::<TuiState>() {
+        st.unreachable_dialog_open = true;
+    }
+}
+
+pub fn close_unreachable(siv: &mut Cursive) {
+    remove_layer_with(siv, ID_UNREACHABLE);
+    if let Some(st) = siv.user_data::<TuiState>() {
+        st.unreachable_dialog_open = false;
+    }
+}
+
+pub fn refresh_unreachable(_siv: &mut Cursive) {}
 
 pub fn refresh(siv: &mut Cursive) {
     let Some(snap) = siv

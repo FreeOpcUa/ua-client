@@ -138,11 +138,12 @@ fn restore_connection_prefs(
 }
 
 fn apply_cli_overrides(model: &mut AppModel, args: &TuiArgs) {
-    let Some(url) = args.url.as_ref() else { return };
-    model.endpoint_url = url.clone();
-    model.apply_saved_connection_prefs();
+    if let Some(url) = args.url.as_ref() {
+        model.endpoint_url = url.clone();
+        model.apply_saved_connection_prefs();
+    }
     if args.path.is_some() {
-        model.last_selection_paths.remove(url);
+        model.last_selection_paths.remove(&model.endpoint_url);
     }
 }
 

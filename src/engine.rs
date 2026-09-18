@@ -115,8 +115,14 @@ impl Engine {
             UiUpdate::SummaryLoaded { node, summary } => {
                 if self.model.selected.as_ref() == Some(&node) {
                     match summary {
-                        Ok(s) => self.model.node_summary = Some(s),
-                        Err(e) => tracing::error!("read summary {node} failed: {e}"),
+                        Ok(s) => {
+                            self.model.node_summary = Some(s);
+                            self.model.summary_error = None;
+                        }
+                        Err(e) => {
+                            tracing::error!("read summary {node} failed: {e}");
+                            self.model.summary_error = Some(e);
+                        }
                     }
                 }
             }
@@ -124,8 +130,14 @@ impl Engine {
                 if self.model.selected.as_ref() == Some(&node) {
                     self.model.references_loading = false;
                     match refs {
-                        Ok(rs) => self.model.references = Some(rs),
-                        Err(e) => tracing::error!("browse refs {node} failed: {e}"),
+                        Ok(rs) => {
+                            self.model.references = Some(rs);
+                            self.model.references_error = None;
+                        }
+                        Err(e) => {
+                            tracing::error!("browse refs {node} failed: {e}");
+                            self.model.references_error = Some(e);
+                        }
                     }
                 }
             }
@@ -390,9 +402,11 @@ impl Engine {
                 self.model.node_summary = None;
                 self.model.references = None;
                 self.model.references_loading = false;
+                self.clear_read_errors();
             }
             UiAction::RefreshClicked => {
                 if let Some(node) = self.model.selected.clone() {
+                    self.clear_read_errors();
                     self.spawn_node_summary(ctx, node.clone());
                     if self.model.active_tab == DetailTab::References {
                         self.spawn_browse_references(ctx, node);
@@ -745,11 +759,17 @@ impl Engine {
         self.model.node_summary = None;
         self.model.references = None;
         self.model.references_loading = false;
+        self.clear_read_errors();
         self.spawn_node_summary(ctx, node.clone());
         if self.model.active_tab == DetailTab::References {
             self.spawn_browse_references(ctx, node.clone());
         }
         self.spawn_resolve_path(ctx, node);
+    }
+
+    fn clear_read_errors(&mut self) {
+        self.model.summary_error = None;
+        self.model.references_error = None;
     }
 
     fn select_first_matching_endpoint(&mut self) {

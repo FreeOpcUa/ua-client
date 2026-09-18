@@ -139,9 +139,11 @@ pub struct AppModel {
     pub tree: TreeModel,
     pub selected: Option<NodeId>,
     pub node_summary: Option<NodeSummary>,
+    pub summary_error: Option<String>,
     pub active_tab: DetailTab,
     pub references: Option<Vec<ReferenceRow>>,
     pub references_loading: bool,
+    pub references_error: Option<String>,
     pub log: VecDeque<LogLine>,
     pub selected_endpoint: Option<EndpointInfo>,
     pub endpoints_loading: bool,
@@ -181,9 +183,11 @@ impl Default for AppModel {
             tree: TreeModel::default(),
             selected: None,
             node_summary: None,
+            summary_error: None,
             active_tab: DetailTab::References,
             references: None,
             references_loading: false,
+            references_error: None,
             log: VecDeque::with_capacity(MAX_LOG_LINES),
             selected_endpoint: None,
             endpoints_loading: false,
@@ -218,8 +222,10 @@ impl AppModel {
         self.tree.clear();
         self.selected = None;
         self.node_summary = None;
+        self.summary_error = None;
         self.references = None;
         self.references_loading = false;
+        self.references_error = None;
         self.method_call = None;
         self.subscriptions.clear();
         self.subscribing.clear();

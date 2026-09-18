@@ -979,6 +979,7 @@ struct ModelSnapshot {
     attrs_empty_text: String,
     refs_rows: Vec<RefRow>,
     refs_loading: bool,
+    refs_error: Option<String>,
     subs_rows: Vec<SubRow>,
     log_text: String,
 }
@@ -1014,6 +1015,7 @@ fn snapshot_model(model: &AppModel) -> ModelSnapshot {
         attrs_empty_text,
         refs_rows: build_refs_rows(model),
         refs_loading: model.references_loading,
+        refs_error: model.references_error.clone(),
         subs_rows: build_subs_rows(model),
         log_text: build_log_text(model),
     }
@@ -1104,6 +1106,13 @@ fn refresh_refs(siv: &mut Cursive, snap: &ModelSnapshot) {
         v.clear();
         if snap.refs_loading {
             v.add_item("(loading…)", NodeId::null());
+            return;
+        }
+        if let Some(e) = &snap.refs_error {
+            v.add_item(
+                format!("(read failed: {e} — press r to retry)"),
+                NodeId::null(),
+            );
             return;
         }
         for row in &snap.refs_rows {
@@ -1264,10 +1273,10 @@ fn indent(depth: usize) -> String {
 
 fn build_attrs_rows(model: &AppModel) -> (Vec<AttrRow>, String) {
     let Some(summary) = model.node_summary.as_ref() else {
-        let empty = if model.selected.is_some() {
-            "Loading attributes…".to_string()
-        } else {
-            "Select a node in the tree to view its attributes.".to_string()
+        let empty = match (&model.summary_error, model.selected.is_some()) {
+            (Some(e), _) => format!("Read failed: {e} — press r to retry"),
+            (None, true) => "Loading attributes…".to_string(),
+            (None, false) => "Select a node in the tree to view its attributes.".to_string(),
         };
         return (Vec::new(), empty);
     };

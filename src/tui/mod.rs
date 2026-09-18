@@ -943,7 +943,10 @@ fn refresh_focus_gates(siv: &mut Cursive, snap: &ModelSnapshot) {
     let disconnected = matches!(c, ConnectionState::Disconnected);
     let in_session = matches!(
         c,
-        ConnectionState::Connected | ConnectionState::Connecting | ConnectionState::Reconnecting
+        ConnectionState::Connected
+            | ConnectionState::Connecting
+            | ConnectionState::Reconnecting
+            | ConnectionState::Disconnecting
     );
     let connected = matches!(c, ConnectionState::Connected);
     set_gate(siv, ID_URL_GATE, disconnected);

@@ -9,13 +9,16 @@ The binary is `ua-tui`, built on [`cursive`](https://crates.io/crates/cursive) a
 ## Features
 
 - Endpoint URL bar with Connect/Disconnect, history dropdown of past successful connections (persisted across restarts).
-- Server endpoint picker (Connect → discovery dialog showing every advertised security policy / mode and supported identity tokens).
+- Server endpoint picker (Connect → discovery dialog showing every advertised security policy / mode and supported identity tokens). The endpoint Connect will use is marked with `*`; Refresh and Connect stay disabled until discovery finishes. An unreachable server (no answer within 5 s) closes the picker and shows a popup instead.
 - Authentication: Anonymous, Username/Password, X.509 Certificate. Username and certificate/key paths are persisted per URL; passwords are not.
 - Per-URL persistence of the last-used auth mode, security mode and credentials so each saved server reopens with its own settings.
-- Address-space tree on the left with lazy-load expansion. Root is expanded automatically on connect; the last selected node per URL is restored on reconnect.
-- Selected-node panels: identity (NodeId, BrowseName, DisplayName, NodeClass, Description), all attributes one-per-line with aligned `Name : value` columns, plus a References panel (forward + inverse, all reference types, aligned columns).
+- Address-space tree on the left with lazy-load expansion. Root is expanded automatically on connect; the last selected node per URL is restored on reconnect. Large folders are fetched completely via browse continuation points; a node whose children are still loading shows `⋯`.
+- Selected-node panels: all attributes one-per-line with aligned `Name : value` columns, plus a References panel (forward + inverse, all reference types, aligned columns). A failed read is shown in the pane itself with a hint to press `r`.
 - **Method calls**: press `c` on a Method node, the dialog reads `InputArguments`/`OutputArguments`, lets you fill scalar or comma-separated array inputs typed against the OPC UA data type, then renders the output values with their types.
-- Bottom log panel fed by `tracing`.
+- **Data-change subscriptions**: press `s` on a node to get its live value in the Subscriptions pane; subscriptions are re-created automatically after a reconnect.
+- **Attribute writes**: press `e` on an attribute row to write built-in primitive types, `LocalizedText` and `QualifiedName`.
+- Bottom log panel fed by `tracing`. It follows new lines only while scrolled to the bottom, so scrolling up to read an error is not undone by the next line.
+- Settings (URL history, per-URL selection and connection prefs) are stored in `$XDG_CONFIG_HOME/ua-client/tui-state.json`.
 
 ## Build & run
 
@@ -43,16 +46,18 @@ ua-tui [--url <URL>] [--path <PATH>]
 
 ### `ua-tui` keyboard reference
 
+Single-letter hotkeys act on the main screen only; while a dialog is open they are ignored, except `q` / `Ctrl+C`. `?` shows the same reference inside the app.
+
 Navigation:
 
 | Key | Action |
 |---|---|
 | `Tab` / `Shift+Tab` | Move focus between widgets |
 | Arrows / `j` / `k` | Move within the focused widget |
-| `Enter` | Select node (and expand/collapse if it has children) |
-| `Esc` | Clear current selection / close dialog |
+| `Enter` | Select node (and expand/collapse if it has children). In the References or Subscriptions pane, jumps to that node |
+| `Esc` | Clear current selection (on the main screen) / close the dialog (inside one) |
 | `r` | Refresh selected node |
-| `q` / `Ctrl+C` | Quit (disconnects cleanly first) |
+| `q` / `Ctrl+C` | Quit (disconnects cleanly first; press again to force) |
 | `?` | In-app help |
 
 Copy to clipboard (acts on the selected node):
@@ -62,6 +67,8 @@ Copy to clipboard (acts on the selected node):
 | `p` | Browse path (`/Objects/Server`) |
 | `n` | NodeId (`ns=1;i=1234`) |
 | `v` | Value attribute |
+
+If no system clipboard is available, the text is written to the log instead.
 
 Method:
 
@@ -105,7 +112,7 @@ The log panel prints the cert path on every encrypted connection attempt and a h
 
 ## Status
 
-Working in `ua-tui`: browse, read attributes / references, Anonymous / Username / X.509 identity tokens, **Method.Call**, encrypted (`Sign` and `SignAndEncrypt`) endpoints, **data-change subscriptions** (live Subscriptions pane), **attribute writes** for the built-in primitive types.
+Working: browse, read attributes / references, Anonymous / Username / X.509 identity tokens, **Method.Call**, encrypted (`Sign` and `SignAndEncrypt`) endpoints, **data-change subscriptions** (live Subscriptions pane, re-created after reconnect), **attribute writes** for the built-in primitive types.
 
 Not yet implemented: event subscriptions, ArrayDimensions / role-permission edits, custom-type editing for method inputs and Value writes that aren't built-in primitives.
 

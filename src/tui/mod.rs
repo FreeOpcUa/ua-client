@@ -1214,13 +1214,15 @@ fn refresh_log(siv: &mut Cursive, log_text: &str) {
 
 fn build_tree_rows(model: &AppModel) -> Vec<TreeRow> {
     let mut rows = Vec::new();
+    if !matches!(
+        model.connection,
+        ConnectionState::Connected | ConnectionState::Reconnecting
+    ) {
+        return rows;
+    }
     let label = "Root".to_string();
     let root = model.root_node.clone();
-    let selected = if matches!(model.connection, ConnectionState::Connected) {
-        model.selected.as_ref()
-    } else {
-        None
-    };
+    let selected = model.selected.as_ref();
     let has_children = model
         .tree
         .children

@@ -55,3 +55,24 @@ Attribute editing:
 Other:
   q / Ctrl+C         Quit (disconnects cleanly first)
   ?                  This help";
+
+#[cfg(test)]
+mod tests {
+    use super::KEY_HELP;
+
+    const README: &str = include_str!("../../README.md");
+
+    #[test]
+    fn readme_documents_every_single_letter_hotkey() {
+        let hotkeys = KEY_HELP
+            .lines()
+            .filter_map(|l| l.split_whitespace().next())
+            .filter(|k| k.len() == 1 && k.chars().all(|c| c.is_ascii_alphabetic() || c == '?'));
+        for key in hotkeys {
+            assert!(
+                README.contains(&format!("| `{key}`")),
+                "README keyboard reference lacks hotkey `{key}`"
+            );
+        }
+    }
+}

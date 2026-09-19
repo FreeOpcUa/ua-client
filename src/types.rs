@@ -228,3 +228,32 @@ pub struct LogLine {
     pub target: String,
     pub message: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> ValueTree {
+        ValueTree::Object(vec![
+            ("a".to_string(), ValueTree::Leaf("1".to_string())),
+            (
+                "b".to_string(),
+                ValueTree::Array(vec![ValueTree::Null, ValueTree::Leaf("x".to_string())]),
+            ),
+        ])
+    }
+
+    #[test]
+    fn format_inline_nests_objects_and_arrays() {
+        assert_eq!(sample().format_inline(), "{a: 1, b: [<null>, x]}");
+        assert_eq!(ValueTree::Null.format_inline(), "<null>");
+        assert_eq!(ValueTree::Array(Vec::new()).format_inline(), "[]");
+    }
+
+    #[test]
+    fn format_multiline_indents_children() {
+        let expected = "a:\n  1\nb:\n  [0]\n    <null>\n  [1]\n    x";
+        assert_eq!(sample().format_multiline(), expected);
+        assert_eq!(ValueTree::Leaf("v".to_string()).format_multiline(), "v");
+    }
+}

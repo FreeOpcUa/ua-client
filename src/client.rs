@@ -1739,4 +1739,101 @@ mod tests {
         let q = parse_qualified_name("Plain");
         assert_eq!((q.namespace_index, q.name.as_ref()), (0, "Plain"));
     }
+
+    fn ns0(id: DataTypeId) -> NodeId {
+        NodeId::new(0, id as u32)
+    }
+
+    #[test]
+    fn parse_variant_scalars() {
+        assert_eq!(
+            parse_variant(" 42 ", &ns0(DataTypeId::Int32), -1),
+            Ok(Variant::Int32(42))
+        );
+        assert_eq!(
+            parse_variant("true", &ns0(DataTypeId::Boolean), -1),
+            Ok(Variant::Boolean(true))
+        );
+        assert_eq!(
+            parse_variant("2.5", &ns0(DataTypeId::Double), -1),
+            Ok(Variant::Double(2.5))
+        );
+        assert_eq!(
+            parse_variant("", &ns0(DataTypeId::String), -1),
+            Ok(Variant::String(UAString::from("")))
+        );
+        assert_eq!(
+            parse_variant("ns=2;s=Tag", &ns0(DataTypeId::NodeId), -1),
+            Ok(Variant::NodeId(Box::new(NodeId::new(2, "Tag"))))
+        );
+    }
+
+    #[test]
+    fn parse_variant_rejects_bad_input() {
+        assert!(parse_variant("abc", &ns0(DataTypeId::Int32), -1).is_err());
+        assert!(parse_variant("300", &ns0(DataTypeId::Byte), -1).is_err());
+        assert!(parse_variant("", &ns0(DataTypeId::Int32), -1).is_err());
+        assert!(parse_variant("1", &NodeId::new(3, 7u32), -1).is_err());
+        assert!(parse_variant("1", &ns0(DataTypeId::DateTime), -1).is_err());
+    }
+
+    #[test]
+    fn parse_variant_arrays() {
+        let expected = Array::new(
+            VariantScalarTypeId::Int32,
+            vec![Variant::Int32(1), Variant::Int32(2), Variant::Int32(3)],
+        )
+        .unwrap();
+        for input in ["[1, 2, 3]", "1,2,3", " [ 1 ,2, 3 ] "] {
+            assert_eq!(
+                parse_variant(input, &ns0(DataTypeId::Int32), 1),
+                Ok(Variant::Array(Box::new(expected.clone()))),
+                "{input}"
+            );
+        }
+        let empty = parse_variant("[]", &ns0(DataTypeId::UInt16), 1).unwrap();
+        assert!(matches!(empty, Variant::Array(a) if a.values.is_empty()));
+        let err = parse_variant("1,x,3", &ns0(DataTypeId::Int32), 1).unwrap_err();
+        assert!(err.starts_with("item 1:"), "{err}");
+    }
+
+    #[test]
+    fn parse_attribute_value_fixed_types() {
+        assert_eq!(
+            parse_attribute_value(&AttrSpec::Boolean, " false "),
+            Ok(Variant::Boolean(false))
+        );
+        assert_eq!(
+            parse_attribute_value(&AttrSpec::UInt32, "7"),
+            Ok(Variant::UInt32(7))
+        );
+        assert_eq!(
+            parse_attribute_value(&AttrSpec::LocalizedText, "Hello"),
+            Ok(Variant::LocalizedText(Box::new(LocalizedText::from(
+                "Hello"
+            ))))
+        );
+        assert_eq!(
+            parse_attribute_value(&AttrSpec::QualifiedName, "2:Foo"),
+            Ok(Variant::QualifiedName(Box::new(QualifiedName::new(
+                2, "Foo"
+            ))))
+        );
+        assert!(parse_attribute_value(&AttrSpec::Byte, "-1").is_err());
+        let value_spec = AttrSpec::Value {
+            data_type: ns0(DataTypeId::Float),
+            value_rank: -1,
+        };
+        assert_eq!(
+            parse_attribute_value(&value_spec, "1.5"),
+            Ok(Variant::Float(1.5))
+        );
+    }
+
+    #[test]
+    fn escape_browse_name_marks_reserved_characters_only() {
+        assert_eq!(escape_browse_name("Plain_1"), "Plain_1");
+        assert_eq!(escape_browse_name("a/b:c&d"), "a&/b&:c&&d");
+        assert_eq!(unescape_browse_name("a&/b&:c&&d"), "a/b:c&d");
+    }
 }
